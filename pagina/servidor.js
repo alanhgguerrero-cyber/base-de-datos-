@@ -151,7 +151,7 @@
 
   // ---------- importar y descargar (SheetJS, solo cuando hace falta) ----------
   let xl; const excel = () => xl || (xl = new Promise((ok, no) => { const s = document.createElement("script"); s.src = "xlsx.mini.min.js"; s.onload = () => ok(window.XLSX); s.onerror = () => no(new Error("No se pudo cargar el lector de Excel.")); document.head.append(s); }));
-  const COLS = [["id", "ID"], ["fecha", "Fecha/hora"], ["canal", "Canal"], ["remitente", "Remitente"], ["mensaje", "Mensaje original"], ["tipo", "Tipo de reporte"], ["area", "Área"], ["persona", "Persona"], ["prioridad", "Prioridad"], ["bucket", "Bucket"], ["estado", "Estado"], ["revisar", "Revisar"], ["a_tiempo", "A tiempo"], ["hoja", "Hoja"]];
+  const COLS = [["id", "ID"], ["fecha", "Fecha/hora"], ["canal", "Canal"], ["remitente", "Remitente"], ["mensaje", "Mensaje original"], ["tipo", "Tipo de reporte"], ["area", "Área"], ["persona", "Persona"], ["prioridad", "Prioridad"], ["bucket", "Bandeja"], ["estado", "Estado"], ["revisar", "Revisar"], ["a_tiempo", "A tiempo"], ["hoja", "Hoja"]];
   const SIN = {id: ["id", "folio"], fecha: ["fecha hora", "fecha", "recibido"], canal: ["canal", "medio"], remitente: ["remitente", "contacto"], mensaje: ["mensaje original", "mensaje", "reporte", "descripcion", "texto"], tipo: ["tipo de reporte", "tipo"], area: ["area", "lugar"], persona: ["persona", "reporto"], prioridad: ["prioridad", "urgencia"], estado: ["estado"]};
   async function leerArchivo(nombre, archivo) {
     const X = await excel(), wb = X.read(await archivo.arrayBuffer(), {type: "array", codepage: 65001}), orden = [...wb.SheetNames].sort((a, b) => (b === "Reportes") - (a === "Reportes"));

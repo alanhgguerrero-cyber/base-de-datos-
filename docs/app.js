@@ -11,14 +11,25 @@ const api = async (url, opt = {}) => {
   return d;
 };
 let tt;
-const toast = (msg, err) => { const t = $("toast"); t.textContent = msg; t.className = "toast" + (err ? " err" : "");
-  t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, err ? 6500 : 2800); };
+const toast = (msg, err, accion) => {            // accion: {texto, hacer} pone un botón dentro del aviso
+  const t = $("toast"); t.textContent = msg; t.className = "toast" + (err ? " err" : "");
+  if (accion) { const b = document.createElement("button"); b.textContent = accion.texto; b.onclick = () => { t.hidden = true; accion.hacer(); }; t.append(b); }
+  t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, err ? 6500 : accion ? 5500 : 2800); };
 const guardarLS = (k, v) => { try { localStorage.setItem("rep." + k, JSON.stringify(v)); } catch {} };
 const leerLS = (k, d) => { try { return JSON.parse(localStorage.getItem("rep." + k)) ?? d; } catch { return d; } };
 const letra = i => { let s = ""; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = (i - m - 1) / 26; } return s; };
 const p2 = n => String(n).padStart(2, "0");
 const hoyISO = () => { const d = new Date(); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; };
 const ahoraTxt = () => { const d = new Date(); return `${p2(d.getDate())}/${p2(d.getMonth() + 1)}/${d.getFullYear()} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+const diaISO = n => { const d = new Date(); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; };
+const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const fechaFacil = s => {                        // "Hoy 14:30", "Ayer 9:05", "12 dic 9:05"
+  const m = String(s || "").match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/); if (!m) return String(s || "");
+  const dia = `${m[1]}-${m[2]}-${m[3]}`, h = `${+m[4]}:${m[5]}`;
+  return dia === hoyISO() ? `Hoy ${h}` : dia === diaISO(1) ? `Ayer ${h}` : `${+m[3]} ${MESES[m[2] - 1]}${m[1] == new Date().getFullYear() ? "" : " " + m[1]} ${h}`;
+};
+const comparar = new Intl.Collator("es", {numeric: true}).compare;
+const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 const fechaVer = s => { const m = String(s || "").match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}` : String(s || ""); };
 
 // ================== estado ==================
@@ -27,10 +38,15 @@ let TABLA = "todas";            // "todas" · número = una hoja · "p7" = proye
 const COLOR_BK = {urgente:"#c00000", revision:"#e07b39", logistica:"#2b6cb0", eventos:"#7b4bb7", instalaciones:"#2f855a", perdidos:"#8a6d1f"};
 const anchos = leerLS("anchos", {});
 let sel = {r: 0, c: 0}, ancla = null, editando = null, arrastrando = false;
-let filtros = {}, verFiltros = leerLS("verFiltros", true), orden = leerLS("orden", {k: "id", d: -1}), busqueda = "";
+let filtros = {}, verFiltros = leerLS("verFiltros", true), orden = leerLS("orden2", {k: "fecha", d: -1}), busqueda = "";
 let PILA_DESHACER = [], PILA_REHACER = [];
 let NUEVA = {};                                  // borrador de la fila nueva (la última, con *)
 let nuevos = new Set(), idsPrevios = null;
+let EXCEL = leerLS("modoExcel", false);          // false: lista sencilla · true: cuadrícula con letras, números y todas las columnas
+let COLS_ELEGIDAS = leerLS("columnas", null);    // columnas de la lista sencilla (null = las recomendadas)
+let MARCADOS = new Set();                        // reportes elegidos con la casilla
+const TANDA = 120; let TOPE = TANDA;             // la lista se dibuja por partes: solo lo que ya se recorrió
+let VISTA_ACT = "reportes";
 
 const nombreTabla = id => TABLAS.find(t => t.id === id)?.nombre || "";
 const hojaDe = id => TABLAS.find(t => t.id === id);
@@ -42,28 +58,41 @@ const editableHoja = id => hojaDe(id)?.editable ?? true;
 const editableFila = f => !f || editableHoja(f.tabla_id);
 const hojaParaNuevos = () => typeof TABLA === "number" && editableHoja(TABLA) ? TABLA : null;   // null → tu propia hoja
 const avisoSoloLectura = f => toast(`Esta fila está en «${nombreTabla(f.tabla_id)}», de ${hojaDe(f.tabla_id)?.dueno_nombre || "otra persona"}: solo la puede cambiar su dueño.`, true);
-const nombreVista = () => TABLA === "todas" ? "Todas las hojas" : esProyecto() ? `Proyecto: ${proyectoActual()?.nombre || ""}` : nombreTabla(TABLA);
+const nombreVista = () => TABLA === "todas" ? "Todos los reportes" : esProyecto() ? proyectoActual()?.nombre || "" : nombreTabla(TABLA);
 const estadosPosibles = desde => {            // estados alcanzables por el autómata (para la lista)
   const vistos = new Set([desde]), cola = [desde];
   while (cola.length) for (const v of Object.keys(CFG.transiciones[cola.shift()] || {})) if (!vistos.has(v)) { vistos.add(v); cola.push(v); }
   return CFG.estados.filter(e => vistos.has(e));
 };
-const COLS = [
-  {k:"id", t:"ID", w:52, tipo:"ro", num:true},
-  {k:"fecha", t:"Fecha/hora", w:128, tipo:"texto", ver:v => fechaVer(v), clave:f => f.fecha},
-  {k:"canal", t:"Canal", w:96, tipo:"lista", op:() => CFG.canales},
-  {k:"remitente", t:"Remitente", w:150, tipo:"texto", vacio:true},
-  {k:"mensaje", t:"Mensaje original", w:360, tipo:"texto"},
-  {k:"tipo", t:"Tipo de reporte", w:130, tipo:"lista", op:() => CFG.tipos},
-  {k:"area", t:"Área", w:130, tipo:"lista", op:() => CFG.areas},
-  {k:"persona", t:"Persona", w:110, tipo:"lista", op:() => CFG.personas},
-  {k:"prioridad", t:"Prioridad", w:80, tipo:"lista", op:() => CFG.prioridades},
-  {k:"bucket", t:"Bucket", w:130, tipo:"lista", op:() => CFG.buckets.map(b => b.nombre), ver:v => BK[v] || v || ""},
-  {k:"confianza", t:"Confianza IA", w:96, tipo:"ro", num:true, ver:v => v == null ? "" : Math.round(v * 100) + "%"},
-  {k:"revisar", t:"Revisar", w:70, tipo:"lista", op:() => ["Sí", "No"], ver:v => v === true || v === 1 ? "Sí" : v === false || v === 0 ? "No" : String(v ?? "")},
-  {k:"estado", t:"Estado", w:104, tipo:"lista", op:f => f ? estadosPosibles(f.estado) : CFG.estados},
-  {k:"tabla_id", t:"Hoja", w:150, tipo:"lista", op:() => TABLAS.filter(t => t.editable).map(t => t.nombre), ver:v => nombreTabla(v)},
+const TODAS = [      // t: nombre completo (el de Excel) · s: nombre en la lista sencilla
+  {k:"id", t:"ID", s:"Número", w:52, ws:90, tipo:"ro", num:true},
+  {k:"fecha", t:"Fecha/hora", s:"Cuándo", w:128, ws:106, tipo:"texto", ver:v => fechaVer(v), clave:f => f.fecha, az:["Más antiguos primero", "Más recientes primero"]},
+  {k:"canal", t:"Canal", s:"Cómo llegó", w:96, ws:130, tipo:"lista", op:() => CFG.canales},
+  {k:"remitente", t:"Remitente", w:150, ws:170, tipo:"texto", vacio:true},
+  {k:"mensaje", t:"Mensaje original", s:"Qué reportaron", w:360, ws:340, tipo:"texto"},
+  {k:"tipo", t:"Tipo de reporte", s:"Tipo", w:130, ws:142, tipo:"lista", op:() => CFG.tipos},
+  {k:"area", t:"Área", w:130, ws:140, tipo:"lista", op:() => CFG.areas},
+  {k:"persona", t:"Persona", s:"Quién reportó", w:110, ws:134, tipo:"lista", op:() => CFG.personas},
+  {k:"prioridad", t:"Prioridad", w:80, ws:94, tipo:"lista", op:() => CFG.prioridades, clave:f => CFG.prioridades.indexOf(f.prioridad), az:["Alta primero", "Baja primero"]},
+  {k:"bucket", t:"Bandeja", w:130, ws:155, tipo:"lista", op:() => CFG.buckets.map(b => b.nombre), ver:v => BK[v] || v || ""},
+  {k:"confianza", t:"Confianza IA", s:"Seguridad de la IA", w:96, ws:155, tipo:"ro", num:true, ver:v => v == null ? "" : Math.round(v * 100) + "%", az:["Menos segura primero", "Más segura primero"]},
+  {k:"revisar", t:"Revisar", s:"¿Falta revisar?", w:70, ws:145, tipo:"lista", op:() => ["Sí", "No"], ver:v => v === true || v === 1 ? "Sí" : v === false || v === 0 ? "No" : String(v ?? "")},
+  {k:"estado", t:"Estado", w:104, ws:128, tipo:"lista", op:f => f ? estadosPosibles(f.estado) : CFG.estados, clave:f => CFG.estados.indexOf(f.estado), az:["Por revisar primero", "Terminados primero"]},
+  {k:"tabla_id", t:"Hoja", w:150, ws:165, tipo:"lista", op:() => TABLAS.filter(t => t.editable).map(t => t.nombre), ver:v => nombreTabla(v)},
 ];
+const COL = Object.fromEntries(TODAS.map(c => [c.k, c]));
+const ORDEN_SIMPLE = ["estado", "mensaje", "tipo", "area", "persona", "prioridad", "fecha", "tabla_id", "canal", "remitente", "bucket", "revisar", "confianza", "id"];
+const RECOMENDADAS = ["estado", "mensaje", "tipo", "area", "persona", "prioridad", "fecha"], FIJAS = ["estado", "mensaje"];
+let COLS = TODAS;                                // las columnas que se ven ahora
+function armarColumnas() {
+  const k = COLS[sel.c]?.k;
+  COLS = EXCEL ? TODAS : ORDEN_SIMPLE.filter(x => FIJAS.includes(x) || (COLS_ELEGIDAS || RECOMENDADAS).includes(x)).map(x => COL[x]);
+  sel.c = Math.max(0, iCol(k)); if (ancla) ancla.c = Math.min(ancla.c, COLS.length - 1);
+  document.body.className = EXCEL ? "excel" : "simple";
+  $("barraExcel").hidden = !EXCEL || VISTA_ACT !== "reportes";
+}
+const titulo = c => EXCEL ? c.t : c.s || c.t;
+const ancho = c => anchos[(EXCEL ? "" : "s.") + c.k] || (EXCEL ? c.w : c.ws);
 const iCol = k => COLS.findIndex(c => c.k === k);
 const texto = (f, c) => c.ver ? c.ver(f[c.k]) : String(f[c.k] ?? "");
 // valor que entiende el servidor a partir de lo que se ve o se escribe
@@ -83,6 +112,7 @@ async function cargar() {
   idsPrevios = new Set(d.filas.map(f => f.id));
   nuevos = antes ? new Set(d.filas.filter(f => !antes.has(f.id)).map(f => f.id)) : new Set();
   FILAS = d.filas; TABLAS = t; VERSION = d.version;
+  for (const id of MARCADOS) if (!idsPrevios.has(id)) MARCADOS.delete(id);
   if (typeof TABLA === "number" && !TABLAS.some(x => x.id === TABLA)) TABLA = tablaDeHoy();
   if (esProyecto() && !proyectoActual()) TABLA = "todas";
   pintarSim(d.simulador);
@@ -92,7 +122,7 @@ async function cargar() {
 async function sondeo() {
   try {
     const v = await api("/api/version");
-    if (v.version !== VERSION && !editando && !lista && !document.querySelector(".tab-ed")) await cargar();
+    if (v.version !== VERSION && !editando && !lista && !enFicha()) await cargar();
     entrenandoUI(v.entrenando);
   } catch {}
   setTimeout(sondeo, 2000);
@@ -100,97 +130,137 @@ async function sondeo() {
 const tablaDeHoy = () => TABLAS.find(t => t.propia)?.id ?? TABLAS.filter(t => t.compartida && t.fecha === hoyISO()).sort((a, b) => b.id - a.id)[0]?.id ?? "todas";
 
 // ================== vista (tabla + filtros + orden) ==================
+const pasa = (f, menos) => {
+  if (!enVista(f)) return false;
+  for (const [k, set] of Object.entries(filtros)) if (k !== menos && set && !set.has(texto(f, COL[k]))) return false;
+  if (!busqueda) return true;
+  const palabras = sinAcentos(busqueda).split(/\s+/), todo = f._b ??= sinAcentos(TODAS.map(c => texto(f, c)).join(" "));
+  return palabras.every(p => todo.includes(p));
+};
+const sinAcentos = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 function calcularVista() {
-  const q = busqueda.toLowerCase();
-  VISTA = FILAS.filter(f => {
-    if (!enVista(f)) return false;
-    for (const [k, set] of Object.entries(filtros)) if (set && !set.has(texto(f, COLS[iCol(k)]))) return false;
-    if (q && !COLS.some(c => texto(f, c).toLowerCase().includes(q))) return false;
-    return true;
-  });
-  const c = COLS[iCol(orden.k)] || COLS[0];
-  VISTA.sort((a, b) => {
-    const x = c.num ? (a[c.k] || 0) : c.clave ? c.clave(a) : texto(a, c), y = c.num ? (b[c.k] || 0) : c.clave ? c.clave(b) : texto(b, c);
-    return (c.num ? x - y : String(x).localeCompare(String(y), "es")) * orden.d;
-  });
+  VISTA = FILAS.filter(f => pasa(f));
+  const c = COL[orden.k] || COL.fecha, clave = c.num ? f => f[c.k] || 0 : c.clave || (f => texto(f, c));
+  const cl = new Map(VISTA.map(f => [f, clave(f)])), num = typeof cl.values().next().value === "number", d = orden.d;
+  const comp = num ? (x, y) => x - y : c.k === "fecha" ? (x, y) => x < y ? -1 : x > y ? 1 : 0 : comparar;
+  VISTA.sort((a, b) => comp(cl.get(a), cl.get(b)) * d || b.id - a.id);
 }
 function refrescar() {
   const idSel = VISTA[sel.r]?.id;
-  calcularVista();
+  armarColumnas(); calcularVista();
   if (idSel != null) { const i = VISTA.findIndex(f => f.id === idSel); if (i >= 0) sel.r = i; }
   sel.r = Math.max(0, Math.min(sel.r, totalFilas() - 1));
   dibujarTabla();
-  pintarTabs();
-  const h = document.querySelector("#vistas .activo")?.dataset.hoja || "reportes";
-  if (h !== "reportes") dibujarHoja(h);
+  pintarTabs(); pintarFiltros();
+  if (VISTA_ACT !== "reportes") dibujarHoja(VISTA_ACT);
 }
 
 // ================== rejilla ==================
-function dibujarTabla() {
-  const cols = COLS.map(c => `<col style="width:${anchos[c.k] || c.w}px">`).join("");
-  const letras = COLS.map((c, i) => `<th data-c="${i}">${letra(i)}<span class="redim" data-c="${i}" title="Arrastra para cambiar el ancho; doble clic para ajustar"></span></th>`).join("");
-  const cabs = COLS.map((c, i) => {
-    const act = filtros[c.k] || orden.k === c.k;
-    const flecha = orden.k === c.k ? (orden.d > 0 ? "▲" : "▼") : "▾";
-    return `<th data-c="${i}" title="${esc(c.t)}${editable(c) ? "" : " (lo calcula el sistema)"}">${esc(c.t)}${verFiltros ? `<button class="flt${act ? " act" : ""}" data-f="${i}" aria-label="Filtrar ${esc(c.t)}">${flecha}</button>` : ""}</th>`;
-  }).join("");
-  let cuerpo = VISTA.map((f, r) => {
-    const cls = [f.estado === "Cancelado" ? "can" : f.estado === "Atendido" ? "ok" : f.revisar ? "rev" : "", nuevos.has(f.id) ? "nuevo" : ""].join(" ");
-    return `<tr class="${cls}"><th>${r + 2}</th>` + COLS.map((c, i) => celda(f, c, r, i)).join("") + "</tr>";
-  }).join("");
-  const rn = VISTA.length, hayBorrador = Object.keys(NUEVA).length > 0;
-  if (conFilaNueva()) cuerpo += `<tr class="nueva"><th title="Fila nueva${hojaParaNuevos() ? "" : ": irá a tu hoja"}">*</th>` + COLS.map((c, i) => {
-    const v = NUEVA[c.k];
-    const txt = v != null ? esc(c.k === "tabla_id" ? nombreTabla(+v) || v : v) : c.k === "mensaje" && !hayBorrador ? `<span class="ph">Escribe aquí para agregar un reporte${hojaParaNuevos() ? "" : " (irá a tu hoja)"}…</span>` : "";
-    return `<td class="${c.tipo === "lista" ? "lista" : ""}${c.tipo === "ro" ? " ro" : ""}" data-r="${rn}" data-c="${i}">${txt}</td>`;
-  }).join("") + "</tr>";
-  $("tabla").innerHTML = `<colgroup><col style="width:46px">${cols}</colgroup><thead><tr class="letras"><th class="esq"></th>${letras}</tr><tr class="cabs"><th class="esq">1</th>${cabs}</tr></thead><tbody>${cuerpo}</tbody>`;
-  nuevos.clear();
-  pintarSel();
-  const enTabla = FILAS.filter(enVista).length;
-  $("eCuenta").textContent = VISTA.length === enTabla ? `${enTabla} reportes` : `${VISTA.length} de ${enTabla} reportes (filtrado)`;
-  $("tituloLibro").textContent = nombreVista();
-  const h = typeof TABLA === "number" ? hojaDe(TABLA) : null;
-  $("avisoHoja").hidden = !(h && !h.editable) && !(esProyecto() && proyectoActual()?.hojas.some(i => !editableHoja(i)));
-  $("avisoHoja").innerHTML = h && !h.editable ? `<b>Solo lectura.</b> Esta hoja es de ${esc(h.dueno_nombre)}: puedes verla, copiarla y descargarla; solo esa persona o un administrador la cambian.`
-    : `Este proyecto junta hojas de varias personas. Las filas en gris son de hojas ajenas: se ven, pero no se pueden cambiar.`;
+const ICO = n => `<svg><use href="#i-${n}"/></svg>`;
+function filasHTML(desde, hasta) {
+  let s = "";
+  for (let r = desde; r < Math.min(hasta, VISTA.length); r++) {
+    const f = VISTA[r];
+    s += `<tr class="${f.estado === "Cancelado" ? "can" : ""}${nuevos.has(f.id) ? " nuevo" : ""}${MARCADOS.has(f.id) ? " marcado" : ""}"><th>${EXCEL ? r + 2
+      : `<input type="checkbox" class="marca" data-id="${f.id}" aria-label="Elegir el reporte ${f.id}" ${MARCADOS.has(f.id) ? "checked" : ""}>`}</th>` + COLS.map((c, i) => celda(f, c, r, i)).join("") + "</tr>";
+  }
+  return s;
 }
+function filaNuevaHTML() {
+  if (!conFilaNueva()) return "";
+  const rn = VISTA.length, hayBorrador = Object.keys(NUEVA).length > 0;
+  return `<tr class="nueva"><th title="Agregar un reporte${hojaParaNuevos() ? "" : ": irá a tu hoja"}">+</th>` + COLS.map((c, i) => {
+    const v = NUEVA[c.k];
+    const txt = v != null ? esc(c.k === "tabla_id" ? nombreTabla(+v) || v : v) : c.k === "mensaje" && !hayBorrador ? `<span class="ph">Escribe aquí otro reporte${hojaParaNuevos() ? "" : " (irá a tu hoja)"}…</span>` : "";
+    return `<td class="${c.tipo === "lista" ? "lista" : ""}" data-r="${rn}" data-c="${i}">${txt}</td>`;
+  }).join("") + "</tr>";
+}
+function dibujarTabla() {
+  TOPE = Math.max(TOPE, sel.r + 30);
+  const cols = COLS.map(c => `<col style="width:${!EXCEL && c.k === "mensaje" ? "auto" : ancho(c) + "px"}">`).join("");
+  const redim = i => `<span class="redim" data-c="${i}" title="Arrastra para cambiar el ancho; doble clic para ajustar"></span>`;
+  const letras = EXCEL ? `<tr class="letras"><th class="esq"></th>${COLS.map((c, i) => `<th data-c="${i}">${letra(i)}${redim(i)}</th>`).join("")}</tr>` : "";
+  const cabs = COLS.map((c, i) => {
+    const act = filtros[c.k] || orden.k === c.k, flecha = orden.k === c.k ? (orden.d > 0 ? "▲" : "▼") : "▾";
+    const boton = !EXCEL ? (act ? `<span class="flt act">${filtros[c.k] && orden.k !== c.k ? "●" : flecha}</span>` : "") : verFiltros ? `<button class="flt${act ? " act" : ""}" data-f="${i}" aria-label="Filtrar ${esc(c.t)}">${flecha}</button>` : "";
+    return `<th data-c="${i}" class="${act ? "act" : ""}" title="${EXCEL ? esc(c.t) + (editable(c) ? "" : " (lo calcula el sistema)") : "Ordenar o filtrar por «" + esc(titulo(c)) + "»"}">${esc(titulo(c))}${boton}${EXCEL || c.k === "mensaje" ? "" : redim(i)}</th>`;
+  }).join("");
+  const todos = VISTA.length && VISTA.every(f => MARCADOS.has(f.id));
+  $("tabla").style.minWidth = EXCEL ? "" : 46 + COLS.reduce((a, c) => a + (c.k === "mensaje" ? (innerWidth < 700 ? 230 : 216) : ancho(c)), 0) + "px";
+  $("tabla").innerHTML = `<colgroup><col style="width:46px">${cols}</colgroup><thead>${letras}<tr class="cabs"><th class="esq">${EXCEL ? "1" : `<input type="checkbox" id="marcaTodos" aria-label="Elegir todos" title="Elegir todos" ${todos ? "checked" : ""}>`}</th>${cabs}</tr></thead>
+    <tbody>${filasHTML(0, TOPE)}${TOPE >= VISTA.length ? filaNuevaHTML() : ""}</tbody>`;
+  nuevos.clear();
+  vacioUI(); encabezadoUI(); pintarSel();
+}
+function dibujarMas(hasta) {                      // agrega las filas que siguen sin volver a dibujar las anteriores
+  if (TOPE >= VISTA.length) return;
+  const antes = TOPE; TOPE = hasta || TOPE + TANDA;
+  $("tabla").tBodies[0].insertAdjacentHTML("beforeend", filasHTML(antes, TOPE) + (TOPE >= VISTA.length ? filaNuevaHTML() : ""));
+}
+function vacioUI() {
+  const v = $("vacio"), filtrado = busqueda || Object.keys(filtros).length;
+  v.hidden = VISTA.length > 0;
+  if (v.hidden) return;
+  v.innerHTML = filtrado ? `<b>Ningún reporte coincide</b><span>Prueba con otra palabra o quita los filtros.</span><button class="bt prim" data-v="quitar">Quitar filtros</button>`
+    : conFilaNueva() ? `<b>Todavía no hay reportes aquí</b><span>Cuando registres uno, aparecerá en esta lista.</span><button class="bt prim" data-v="nuevo">${ICO("mas")}Nuevo reporte</button>`
+    : `<b>Esta hoja está vacía</b><span>Es de ${esc(hojaDe(TABLA)?.dueno_nombre || "otra persona")}. Verás aquí lo que registre.</span>`;
+}
+$("vacio").onclick = e => { const b = e.target.closest("[data-v]"); if (b) b.dataset.v === "quitar" ? quitarFiltros() : $("bNuevo").click(); };
+function encabezadoUI() {
+  const total = FILAS.filter(enVista).length, h = typeof TABLA === "number" ? hojaDe(TABLA) : null;
+  $("eCuenta").textContent = VISTA.length === total ? plural(total, "reporte", "reportes") : `${VISTA.length} de ${total} reportes`;
+  $("tituloLibro").textContent = nombreVista(); document.title = nombreVista() + " · Reportes";
+  $("subLibro").innerHTML = TABLA === "todas" ? "De todas las hojas juntas"
+    : esProyecto() ? `Proyecto: junta ${plural(proyectoActual().hojas.length, "hoja", "hojas")}${proyectoActual().hojas.some(i => !editableHoja(i)) ? ". Lo que está en gris es de otras personas" : ""}`
+    : h.compartida ? "Entrada del área: todo el equipo la puede cambiar"
+    : h.propia ? "Tu hoja: todos la ven y solo tú la cambias"
+    : `${h.editable ? "" : ICO("candado")}Hoja de ${esc(h.dueno_nombre)}${h.editable ? "" : ": puedes verla, pero no cambiarla"}`;
+}
+const CLASE_ESTADO = {"Por revisar": "e-rev", "Pendiente": "e-pen", "En proceso": "e-pro", "Atendido": "e-ate", "Cancelado": "e-can"};
+const pildora = (txt, cls) => `<span class="pill ${cls}">${esc(txt)}</span>`;
 function celda(f, c, r, i) {
   let cls = c.tipo === "lista" ? "lista" : "";
   if (c.num) cls += " num";
-  if (c.tipo === "ro") cls += " ro";
   if (!editableFila(f)) cls += " bloq";
-  if (c.k === "prioridad" && f.prioridad === "Alta") cls += " alta";
-  let html = esc(texto(f, c));
+  const v = texto(f, c);
+  let html = esc(v);
   if (c.k === "confianza") {
     const p = Math.round((f.confianza || 0) * 100);
     html = `<span class="barra${f.confianza < CFG.umbral ? " baja" : ""}" style="width:${p}%"></span><span class="ntxt">${p}%</span>`;
   } else if (c.k === "bucket") html = `<span class="bk" style="background:${COLOR_BK[f.bucket] || "#999"}"></span>` + html;
+  else if (c.k === "estado") html = pildora(v, CLASE_ESTADO[v]);
+  else if (c.k === "prioridad" && v === "Alta") html = pildora(v, "e-alta");
+  else if (c.k === "mensaje") html = `<span class="msj">${html}</span>`;
+  else if (c.k === "fecha" && !EXCEL) html = esc(fechaFacil(f.fecha));
+  else if (v === "Sin especificar") html = `<span class="falta">Sin especificar</span>`;
   return `<td class="${cls}" data-r="${r}" data-c="${i}">${html}</td>`;
 }
-const td = (r, c) => $("tabla").querySelector(`td[data-r="${r}"][data-c="${c}"]`);
+const td = (r, c) => $("tabla").tBodies[0]?.rows[r]?.cells[c + 1];
 const rango = () => { const a = ancla || sel;
   return {r1: Math.min(a.r, sel.r), r2: Math.max(a.r, sel.r), c1: Math.min(a.c, sel.c), c2: Math.max(a.c, sel.c)}; };
 
 function pintarSel() {
   const T = $("tabla");
   T.querySelectorAll(".sel,.rango,.colsel,.filsel").forEach(e => e.classList.remove("sel", "rango", "colsel", "filsel"));
-  const g = rango();
+  if (sel.r >= TOPE) dibujarMas(sel.r + 40);
+  const g = rango(), fin = Math.min(g.r2, TOPE);
   if (g.r1 !== g.r2 || g.c1 !== g.c2)
-    for (let r = g.r1; r <= g.r2; r++) for (let c = g.c1; c <= g.c2; c++) td(r, c)?.classList.add("rango");
+    for (let r = g.r1; r <= fin; r++) for (let c = g.c1; c <= g.c2; c++) td(r, c)?.classList.add("rango");
   td(sel.r, sel.c)?.classList.add("sel");
   for (let c = g.c1; c <= g.c2; c++) T.querySelectorAll(`thead th[data-c="${c}"]`).forEach(h => h.classList.add("colsel"));
   const filas = T.tBodies[0].rows;
-  for (let r = g.r1; r <= g.r2; r++) filas[r]?.cells[0].classList.add("filsel");
+  for (let r = g.r1; r <= fin; r++) filas[r]?.classList.add("filsel");
   const f = VISTA[sel.r], c = COLS[sel.c];
   $("nombreCelda").value = g.r1 !== g.r2 || g.c1 !== g.c2 ? `${letra(g.c1)}${g.r1 + 2}:${letra(g.c2)}${g.r2 + 2}` : `${letra(sel.c)}${sel.r + 2}`;
   $("fx").value = f ? texto(f, c) : (NUEVA[c.k] ?? "");
   $("fx").readOnly = c.tipo !== "texto";
   $("fx").placeholder = filaNueva(sel.r) ? "Fila nueva: escribe el mensaje para crear el reporte" : "";
   barraEstado(g);
-  botonesEstado();
+  $("bDeshacer").disabled = !PILA_DESHACER.length; $("bRehacer").disabled = !PILA_REHACER.length;
+  pintarFicha();
 }
 function barraEstado(g) {
+  if (!EXCEL) { $("eSel").textContent = MARCADOS.size ? plural(MARCADOS.size, "elegido", "elegidos") : ""; return; }
   const n = (Math.min(g.r2, VISTA.length - 1) - g.r1 + 1) * (g.c2 - g.c1 + 1);
   let s = n > 1 ? `Recuento: ${n}` : "";
   if (n > 1 && g.c1 === g.c2 && COLS[g.c1].num) {
@@ -203,7 +273,7 @@ function barraEstado(g) {
 function ver() {
   const c = td(sel.r, sel.c); if (!c) return;
   const R = $("rejilla"), cr = c.getBoundingClientRect(), rr = R.getBoundingClientRect();
-  const arriba = rr.top + 44 * parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--z") || 1), izq = rr.left + 46;
+  const arriba = rr.top + $("tabla").tHead.offsetHeight, izq = rr.left + 46;
   if (cr.top < arriba) R.scrollTop -= arriba - cr.top;
   else if (cr.bottom > rr.bottom - 14) R.scrollTop += cr.bottom - rr.bottom + 14;
   if (cr.left < izq) R.scrollLeft -= izq - cr.left;
@@ -223,14 +293,14 @@ async function guardarLote(cambios, nuevosL = [], {registrar = true, aviso = ""}
   cambios = cambios.filter(x => String(x.f[x.k] ?? "") !== String(x.valor) && crudoAServidor(x.k, x.f[x.k]) !== String(x.valor));
   if (!cambios.length && !nuevosL.length) return {creados: []};
   const antes = cambios.map(x => ({id: x.f.id, k: x.k, antes: x.f[x.k]}));
-  $("eListo").textContent = "Guardando…";
+  listoUI("Guardando…");
   let res;
   try {
     res = await api("/api/reportes/lote", {method: "POST", body: {
       cambios: cambios.map(x => ({id: x.f.id, campo: x.k, valor: x.valor})), nuevos: nuevosL,
       tabla_id: hojaParaNuevos()}});
-  } catch (e) { toast(e.message, true); $("eListo").textContent = "Listo"; return {creados: []}; }
-  for (const f of res.filas) { const x = FILAS.find(y => y.id === f.id); if (x) Object.assign(x, f); }
+  } catch (e) { toast(e.message, true); listoUI(); ficha_ = ""; pintarFicha(); return {creados: []}; }
+  for (const f of res.filas) { const x = FILAS.find(y => y.id === f.id); if (x) Object.assign(x, f, {_b: undefined}); }
   FILAS.push(...res.creados);
   idsPrevios?.add && res.creados.forEach(f => idsPrevios.add(f.id));
   if (registrar) {
@@ -241,11 +311,13 @@ async function guardarLote(cambios, nuevosL = [], {registrar = true, aviso = ""}
   refrescar();
   const nCamb = res.filas.length, nCre = res.creados.length, nErr = res.errores.length;
   if (nErr) toast(`${nErr === 1 ? "Un cambio no se pudo aplicar" : nErr + " cambios no se pudieron aplicar"}: ${res.errores[0].error}`, true);
-  else if (aviso) toast(aviso.replace("{n}", nCamb).replace("{c}", nCre));
-  else if (cambios.some(x => ["tipo", "area", "persona", "prioridad"].includes(x.k))) toast("Corrección guardada: la red aprenderá de ella.");
-  $("eListo").textContent = "Listo";
+  else if (aviso) toast(aviso.replace("{n}", nCamb).replace("{c}", nCre), false, registrar && nCamb && DESHACER);
+  else if (registrar) toast(cambios.some(x => ["tipo", "area", "persona", "prioridad"].includes(x.k)) ? "Guardado. La IA aprenderá de esta corrección." : "Guardado.", false, DESHACER);
+  listoUI();
   return res;
 }
+const DESHACER = {texto: "Deshacer", hacer: () => undo()};
+function listoUI(txt) { $("eListo").textContent = txt || "Todo guardado"; $("eListo").classList.toggle("ocupado", !!txt); }
 const guardar = (f, k, valor) => guardarLote([{f, k, valor: aServidor(k, valor)}]);
 
 // ---------- deshacer / rehacer ----------
@@ -281,7 +353,7 @@ async function redo() {
 function editarTexto(inicial) {
   const c = COLS[sel.c], f = VISTA[sel.r], nueva = filaNueva(sel.r);
   if (!nueva && !editableFila(f)) return avisoSoloLectura(f);
-  if (c.tipo === "ro") { toast(c.k === "id" ? "El ID lo pone el sistema y no se cambia." : "La confianza la calcula la IA."); return; }
+  if (c.tipo === "ro") { toast(c.k === "id" ? "El número lo pone el sistema y no se cambia." : "Este dato lo calcula la IA."); return; }
   if (c.tipo === "lista") { abrirLista(inicial); return; }
   const cel = td(sel.r, sel.c);
   const inp = document.createElement("input");
@@ -308,7 +380,7 @@ function terminar(ok) {
   $("rejilla").focus();
   if (!ok) return;
   if (nueva) return valorFilaNueva(c.k, v);
-  if (!v.trim() && !c.vacio) { toast(`«${c.t}» no puede quedar vacío.`, true); return; }
+  if (!v.trim() && !c.vacio) { toast(`«${titulo(c)}» no puede quedar vacío.`, true); return; }
   guardar(f, c.k, v);
 }
 async function valorFilaNueva(k, v) {
@@ -383,7 +455,7 @@ function llenarAbajo() {                          // Ctrl+D
 }
 function borrarContenido() {                      // Supr
   const cs = celdasSeleccion(), vaciables = cs.filter(x => x.c.vacio);
-  if (!vaciables.length) return toast("Solo «Remitente» puede quedar vacío. Para quitar una fila usa Ctrl + − (menos).", true);
+  if (!vaciables.length) return toast("Solo «Remitente» puede quedar vacío. Para borrar el reporte completo usa «Eliminar».", true);
   guardarLote(vaciables.map(x => ({f: x.f, k: x.c.k, valor: ""})), [], {aviso: "Contenido borrado."});
 }
 // --- copiar / cortar / pegar (compatibles con Excel) ---
@@ -434,8 +506,8 @@ async function pegar(texto_) {
       if (n.mensaje) nuevosL.push(n); else if (Object.keys(n).length) omitidas++;
     }
   });
-  if (!cambios.length && !nuevosL.length) return toast(omitidas ? "Esas celdas no se pueden cambiar (solo lectura, ID o confianza)." : "No había nada que pegar ahí. Para agregar filas, pega incluyendo la columna «Mensaje original».", true);
-  await guardarLote(cambios, nuevosL, {aviso: `Pegado: {n} filas cambiadas${nuevosL.length ? ", {c} reportes nuevos" : ""}${omitidas ? ` (${omitidas} celdas se omitieron: ID, confianza o vacías)` : ""}.`});
+  if (!cambios.length && !nuevosL.length) return toast(omitidas ? "Esas celdas no se pueden cambiar (solo lectura, ID o confianza)." : "No había nada que pegar ahí. Para agregar reportes, pega incluyendo el mensaje.", true);
+  await guardarLote(cambios, nuevosL, {aviso: `Pegado: {n} filas cambiadas${nuevosL.length ? ", {c} reportes nuevos" : ""}${omitidas ? ` (se omitieron ${omitidas} datos que no se pueden cambiar o estaban vacíos)` : ""}.`});
   seleccionar(g.r1, g.c1, Math.min(g.r1 + m.length - 1, totalFilas() - 1), Math.min(g.c1 + Math.max(...m.map(x => x.length)) - 1, COLS.length - 1));
 }
 const enRejilla = () => document.activeElement === $("rejilla") && !editando;
@@ -463,34 +535,36 @@ async function pegarBoton() { try { R.focus(); pegar(await navigator.clipboard.r
 // ================== filtros ==================
 function abrirFiltro(i, boton) {
   const c = COLS[i], p = $("pop");
-  const base = FILAS.filter(enVista);
-  const vals = [...new Set(base.map(f => texto(f, c)))].sort((a, b) => a.localeCompare(b, "es", {numeric: true}));
+  const conLista = c.tipo === "lista" || EXCEL && c.k !== "id";      // en fechas y mensajes no sirve elegir uno por uno: para eso está el buscador
+  const vals = conLista ? [...new Set(FILAS.filter(enVista).map(f => texto(f, c)))].sort(comparar).slice(0, 600) : [];
+  const [az, za] = c.az || ["De la A a la Z", "De la Z a la A"], marca = d => orden.k === c.k && orden.d === d ? "<small>✓</small>" : "";
   const act = filtros[c.k];
   p.className = "pop filtro";
-  p.innerHTML = `<div class="op" data-o="1">Ordenar A → Z</div><div class="op" data-o="-1">Ordenar Z → A</div><hr>
-    <input type="search" placeholder="Buscar" aria-label="Buscar valores">
-    <div class="lst"><label><input type="checkbox" class="todos" ${!act ? "checked" : ""}> (Seleccionar todo)</label>
+  p.innerHTML = `<div class="op" data-o="1">${az}${marca(1)}</div><div class="op" data-o="-1">${za}${marca(-1)}</div>${conLista ? `<hr>
+    ${vals.length > 7 ? `<input type="search" placeholder="Buscar en la lista" aria-label="Buscar valores">` : ""}
+    <div class="lst"><label><input type="checkbox" class="todos" ${!act ? "checked" : ""}> <b>Todos</b></label>
     ${vals.map(v => `<label><input type="checkbox" value="${esc(v)}" ${!act || act.has(v) ? "checked" : ""}> ${esc(v) || "(vacías)"}</label>`).join("")}</div>
-    <div class="fila"><button class="cancel">Cancelar</button><button class="prim ok">Aceptar</button></div>`;
+    <div class="fila"><button class="cancel">Cancelar</button><button class="prim ok">Mostrar</button></div>` : ""}`;
   const r = boton.getBoundingClientRect();
   p.hidden = false;
-  p.style.left = Math.max(8, Math.min(r.right - 240, innerWidth - 248)) + "px";
+  p.style.left = Math.max(8, Math.min(EXCEL ? r.right - 270 : r.left, innerWidth - 278)) + "px";
   p.style.top = r.bottom + 4 + "px";
   const cajas = () => [...p.querySelectorAll(".lst input:not(.todos)")];
+  p.querySelectorAll("[data-o]").forEach(o => o.onclick = () => { orden = {k: c.k, d: +o.dataset.o}; guardarLS("orden2", orden); p.hidden = true; TOPE = TANDA; sel.r = 0; VISTA = []; refrescar(); R.scrollTop = 0; });
+  if (!conLista) return;
   p.querySelector(".todos").onchange = e => cajas().forEach(x => x.checked = e.target.checked);
-  p.querySelector("input[type=search]").oninput = e => { const q = e.target.value.toLowerCase(); cajas().forEach(x => x.parentElement.hidden = !x.value.toLowerCase().includes(q)); };
-  p.querySelectorAll("[data-o]").forEach(o => o.onclick = () => { orden = {k: c.k, d: +o.dataset.o}; guardarLS("orden", orden); p.hidden = true; refrescar(); });
+  if (p.querySelector("input[type=search]")) p.querySelector("input[type=search]").oninput = e => { const q = e.target.value.toLowerCase(); cajas().forEach(x => x.parentElement.hidden = !x.value.toLowerCase().includes(q)); };
   p.querySelector(".cancel").onclick = () => p.hidden = true;
   p.querySelector(".ok").onclick = () => {
     const marcados = cajas().filter(x => x.checked).map(x => x.value);
     if (marcados.length === vals.length) delete filtros[c.k]; else filtros[c.k] = new Set(marcados);
-    p.hidden = true; refrescar(); sincronizarRapidos();
+    p.hidden = true; nuevoFiltro();
   };
 }
 function alternarFiltros() {
   verFiltros = !verFiltros; guardarLS("verFiltros", verFiltros);
-  if (!verFiltros) { filtros = {}; sincronizarRapidos(); }
-  refrescar(); toast(verFiltros ? "Filtros activados (flecha ▾ en cada encabezado)." : "Filtros quitados.");
+  if (!verFiltros) filtros = {};
+  refrescar(); toast(verFiltros ? "Filtros a la vista (flecha ▾ en cada encabezado)." : "Filtros quitados.");
 }
 
 // ================== ratón ==================
@@ -501,10 +575,12 @@ R.addEventListener("mousedown", e => {
   if (f) { e.preventDefault(); abrirFiltro(+f.dataset.f, f); return; }
   const rd = e.target.closest(".redim");
   if (rd) { e.preventDefault(); redimensionar(+rd.dataset.c, e.clientX); return; }
+  if (e.target.closest("tbody th input, thead th input")) return;
   const h = e.target.closest("thead th[data-c]");
+  if (h && !EXCEL) { e.preventDefault(); e.stopPropagation(); abrirFiltro(+h.dataset.c, h); return; }
   if (h) { seleccionar(0, +h.dataset.c, Math.max(0, VISTA.length - 1), +h.dataset.c); return; }
   const fh = e.target.closest("tbody th");
-  if (fh) { const r = fh.parentElement.rowIndex - 2; seleccionar(r, 0, r, COLS.length - 1); return; }
+  if (fh) { const r = fh.parentElement.rowIndex - (EXCEL ? 2 : 1); if (!EXCEL) return; seleccionar(r, 0, r, COLS.length - 1); return; }
   const c = e.target.closest("td[data-r]"); if (!c) return;
   if (editando && c.contains(editando.inp)) return;
   cerrarLista();
@@ -518,6 +594,22 @@ R.addEventListener("mouseover", e => {
   ancla = ancla || {...sel}; sel = {r: +c.dataset.r, c: +c.dataset.c}; pintarSel();
 });
 addEventListener("mouseup", () => arrastrando = false);
+R.addEventListener("click", e => {
+  const c = e.target.closest("td[data-r]");
+  if (!c || editando || e.shiftKey) return;
+  if (c.classList.contains("lista") && e.clientX > c.getBoundingClientRect().right - 30) return abrirLista();   // la flechita abre las opciones
+  if (filaNueva(+c.dataset.r) && !EXCEL && COLS[+c.dataset.c].k === "mensaje") return editarTexto();
+  if (angosta.matches && !filaNueva(+c.dataset.r)) verFicha(true);
+});
+R.addEventListener("change", e => {                // casillas para elegir varios reportes
+  if (e.target.id === "marcaTodos") { MARCADOS = e.target.checked ? new Set(VISTA.map(f => f.id)) : new Set(); dibujarTabla(); }
+  else if (e.target.classList.contains("marca")) {
+    e.target.checked ? MARCADOS.add(+e.target.dataset.id) : MARCADOS.delete(+e.target.dataset.id);
+    e.target.closest("tr").classList.toggle("marcado", e.target.checked); $("marcaTodos").checked = VISTA.every(f => MARCADOS.has(f.id)); pintarSel();
+  } else return;
+  if (MARCADOS.size && !angosta.matches) verFicha(true);
+});
+R.addEventListener("scroll", () => { if (TOPE < VISTA.length && R.scrollTop + R.clientHeight > R.scrollHeight - 900) { dibujarMas(); pintarSel(); } }, {passive: true});
 R.addEventListener("dblclick", e => {
   const rd = e.target.closest(".redim");
   if (rd) { autoAjustar(+rd.dataset.c); return; }
@@ -531,7 +623,7 @@ R.addEventListener("contextmenu", e => {
   menuContextual(e.clientX, e.clientY);
 });
 function redimensionar(i, x0) {
-  const k = COLS[i].k, w0 = anchos[k] || COLS[i].w, col = $("tabla").querySelectorAll("colgroup col")[i + 1];
+  const k = (EXCEL ? "" : "s.") + COLS[i].k, w0 = ancho(COLS[i]), col = $("tabla").querySelectorAll("colgroup col")[i + 1];
   const mv = e => { anchos[k] = Math.max(40, w0 + e.clientX - x0); col.style.width = anchos[k] + "px"; };
   const up = () => { removeEventListener("mousemove", mv); removeEventListener("mouseup", up); guardarLS("anchos", anchos); };
   addEventListener("mousemove", mv); addEventListener("mouseup", up);
@@ -539,8 +631,8 @@ function redimensionar(i, x0) {
 function autoAjustar(i) {                          // doble clic en el borde: ancho justo, como en Excel
   const c = COLS[i], cx = document.createElement("canvas").getContext("2d");
   cx.font = getComputedStyle(R).font;
-  const textos = [c.t, ...VISTA.slice(0, 400).map(f => texto(f, c))];
-  anchos[c.k] = Math.min(600, Math.max(50, ...textos.map(t => cx.measureText(t).width + 30)));
+  const textos = [titulo(c), ...VISTA.slice(0, 400).map(f => texto(f, c))];
+  anchos[(EXCEL ? "" : "s.") + c.k] = Math.min(600, Math.max(50, ...textos.map(t => cx.measureText(t).width + (EXCEL ? 30 : 56))));
   guardarLS("anchos", anchos); dibujarTabla();
 }
 
@@ -556,7 +648,7 @@ R.addEventListener("keydown", e => {
     else if (e.key.length === 1) { lista.q += e.key.toLowerCase(); lista.i = 0; lista.pintar(); }
     e.preventDefault(); return;
   }
-  const ctrl = e.ctrlKey || e.metaKey, k = e.key, kl = k.toLowerCase(), pag = Math.max(1, Math.floor(R.clientHeight / 23) - 3);
+  const ctrl = e.ctrlKey || e.metaKey, k = e.key, kl = k.toLowerCase(), pag = Math.max(1, Math.floor(R.clientHeight / (td(0, 0)?.offsetHeight || 24)) - 2);
   const mapa = {ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1]};
   if (e.altKey && k === "ArrowDown") abrirLista();
   else if (mapa[k]) { const [a, b] = mapa[k]; ctrl ? mover(a * 1e6, b * 1e6, e.shiftKey) : mover(a, b, e.shiftKey); }
@@ -582,7 +674,7 @@ R.addEventListener("keydown", e => {
   else if (ctrl && kl === "d") llenarAbajo();
   else if (ctrl && kl === "h") abrirReemplazar();
   else if (ctrl && kl === "s") toast("No hace falta guardar: cada cambio se guarda solo al momento. ✓");
-  else if (ctrl && kl === "p") window.print();
+  else if (ctrl && kl === "p") imprimir();
   else if (ctrl && kl === "o") $("archivo").click();
   else if (ctrl && (k === "-" || k === "Subtract")) borrar();
   else if (ctrl && (k === "+" || k === "=" || k === "Add")) irFilaNueva();
@@ -603,21 +695,21 @@ addEventListener("keydown", e => {
   if (e.key === "Escape") { $("menu").hidden = true; if (!lista) $("pop").hidden = true; }
   if (!enRejilla() && !e.target.closest("input,textarea,select,dialog")) {      // atajos que sirven fuera de la tabla
     if (ctrl && e.key.toLowerCase() === "o") { e.preventDefault(); $("archivo").click(); }
-    if (ctrl && e.key.toLowerCase() === "p") { e.preventDefault(); window.print(); }
+    if (ctrl && e.key.toLowerCase() === "p") { e.preventDefault(); imprimir(); }
   }
 });
 addEventListener("mousedown", e => {
   if (!e.target.closest("#menu")) $("menu").hidden = true;
-  if (!e.target.closest("#pop") && !e.target.closest(".flt") && !e.target.closest("td.sel")) { $("pop").hidden = true; lista = null; }
+  if (!e.target.closest("#pop") && !e.target.closest("thead th") && !e.target.closest("td.sel")) { $("pop").hidden = true; lista = null; }
 });
 function fechaHoraEnCelda(soloHora) {
-  if (COLS[sel.c].k !== "fecha") return toast("Ctrl + ; escribe la fecha de hoy en la columna «Fecha/hora».");
+  if (COLS[sel.c].k !== "fecha") return toast("Ctrl + ; escribe la fecha de hoy en la columna de la fecha.");
   const f = VISTA[sel.r];
   if (!f) return valorFilaNueva("fecha", ahoraTxt());
   const actual = fechaVer(f.fecha);
   guardar(f, "fecha", soloHora ? `${actual.slice(0, 10)} ${ahoraTxt().slice(11)}` : `${ahoraTxt().slice(0, 10)} ${actual.slice(11) || ahoraTxt().slice(11)}`);
 }
-function irFilaNueva() { ancla = null; sel = {r: VISTA.length, c: iCol("mensaje")}; pintarSel(); ver(); R.focus(); toast("Fila nueva: escribe el mensaje y pulsa Enter."); }
+function irFilaNueva() { ancla = null; sel = {r: VISTA.length, c: iCol("mensaje")}; pintarSel(); ver(); R.focus(); editarTexto(); toast("Escribe lo que pasó y pulsa Enter."); }
 
 // ---------- barra de fórmulas y búsqueda ----------
 $("fx").addEventListener("keydown", e => {
@@ -630,54 +722,70 @@ $("fx").addEventListener("keydown", e => {
   if (e.key === "Escape") { pintarSel(); R.focus(); }
 });
 let tb;
-$("buscar").addEventListener("input", e => { clearTimeout(tb); tb = setTimeout(() => { busqueda = e.target.value.trim(); sel.r = 0; refrescar(); }, 150); });
+$("buscar").addEventListener("input", e => { clearTimeout(tb); tb = setTimeout(() => { busqueda = e.target.value.trim(); if (VISTA_ACT !== "reportes") irHoja("reportes", false); nuevoFiltro(); }, 150); });
 
 // ================== menú contextual ==================
+const PASO = {iniciar: "Empezar a atender", terminar: "Marcar como atendido", pausar: "Regresar a pendiente", cancelar: "Cancelar el reporte", reabrir: "Volver a abrir"};
+const pasosDe = f => Object.entries(CFG.transiciones[f.estado] || {}).filter(([, ev]) => PASO[ev]);   // confirmar y corregir tienen su propio botón
+const op = (a, txt, extra = "", atajo = "") => `<button class="op ${extra}" data-a="${a}">${txt}${atajo ? `<kbd>${atajo}</kbd>` : ""}</button>`;
 function menuContextual(x, y) {
-  const f = VISTA[sel.r], m = $("menu");
-  const otras = TABLAS.filter(t => f && t.id !== f.tabla_id && t.editable).slice(0, 8);
-  m.innerHTML = `<div class="op" data-a="cortarM">Cortar <kbd>Ctrl+X</kbd></div><div class="op" data-a="copiarBoton">Copiar <kbd>Ctrl+C</kbd></div><div class="op" data-a="pegarBoton">Pegar <kbd>Ctrl+V</kbd></div>
-    <div class="op" data-a="llenarAbajo">Llenar hacia abajo <kbd>Ctrl+D</kbd></div><div class="op" data-a="borrarContenido">Borrar contenido <kbd>Supr</kbd></div><hr>
-    ${f && !editableFila(f) ? `<div class="sub-t">Solo lectura: hoja de ${esc(hojaDe(f.tabla_id)?.dueno_nombre || "otra persona")}</div>` : f ? `<div class="op${f.revisar ? "" : " des"}" data-a="confirmar">Confirmar clasificación</div>
-    <div class="op" data-a="reclasificar">Reclasificar con la red neuronal</div>
-    <div class="op" data-a="historial">Ver historial del reporte</div><hr>
-    ${otras.length ? `<div class="sub-t">Mover a la tabla…</div>${otras.map(t => `<div class="op" data-mover="${t.id}">${esc(t.nombre)}</div>`).join("")}<hr>` : ""}
-    <div class="op" data-a="borrar">Eliminar fila <kbd>Ctrl+−</kbd></div>` : `<div class="op" data-a="irFilaNueva">Escribir un reporte nuevo</div>`}`;
-  m.hidden = false;
-  m.style.left = Math.min(x, innerWidth - m.offsetWidth - 8) + "px";
-  m.style.top = Math.min(y, innerHeight - m.offsetHeight - 8) + "px";
+  const f = VISTA[sel.r], puede = f && editableFila(f), m = $("menu");
+  const otras = TABLAS.filter(t => f && t.id !== f.tabla_id && t.editable).slice(0, 6);
+  m.onclick = null;
+  m.innerHTML = !f ? op("pegarBoton", "Pegar", "", "Ctrl+V") + op("irFilaNueva", "Escribir un reporte nuevo")
+    : (EXCEL ? "" : op("detalle", "Ver detalle"))
+    + (puede && f.revisar ? op("confirmar", "Los datos están bien") : "")
+    + (puede ? pasosDe(f).map(([d, ev]) => `<button class="op" data-paso="${esc(d)}">${PASO[ev]}</button>`).join("") + "<hr>" : `<div class="sub-t">Hoja de ${esc(hojaDe(f.tabla_id)?.dueno_nombre || "otra persona")}: solo puedes verla</div>`)
+    + (EXCEL && puede ? op("cortarM", "Cortar", "", "Ctrl+X") : "") + op("copiarBoton", "Copiar", "", "Ctrl+C")
+    + (EXCEL && puede ? op("pegarBoton", "Pegar", "", "Ctrl+V") + op("llenarAbajo", "Llenar hacia abajo", "", "Ctrl+D") + op("borrarContenido", "Borrar contenido", "", "Supr") : "")
+    + op("historial", "Ver historial")
+    + (puede ? op("reclasificar", "Clasificar otra vez con la IA") + (otras.length ? `<hr><div class="sub-t">Mover a otra hoja</div>${otras.map(t => `<button class="op" data-mover="${t.id}">${esc(corto(t.nombre))}</button>`).join("")}` : "") + "<hr>" + op("borrar", "Eliminar", "rojo") : "");
+  ponerMenu(x, y);
+}
+function ponerMenu(x, y, arriba) {
+  const m = $("menu"); m.hidden = false; m.scrollTop = 0;
+  m.style.left = Math.max(8, Math.min(x, innerWidth - m.offsetWidth - 8)) + "px";
+  m.style.top = Math.max(8, Math.min(arriba ? y - m.offsetHeight : y, innerHeight - m.offsetHeight - 8)) + "px";
 }
 $("menu").addEventListener("click", e => {
-  const o = e.target.closest(".op"); if (!o) return;
+  const o = e.target.closest("[data-a],[data-mover],[data-paso]"); if (!o) return;
   $("menu").hidden = true; R.focus();
+  if (o.dataset.paso) return guardar(VISTA[sel.r], "estado", o.dataset.paso);
   if (o.dataset.mover) { const ids = celdasSeleccion(false).map(x => x.f); return guardarLote([...new Set(ids)].map(f => ({f, k: "tabla_id", valor: o.dataset.mover})), [], {aviso: "Movido a «" + nombreTabla(+o.dataset.mover) + "»."}); }
-  ({cortarM: cortarBoton, copiarBoton, pegarBoton, llenarAbajo, borrarContenido, confirmar, reclasificar, historial, borrar, irFilaNueva})[o.dataset.a]?.();
+  ({cortarM: cortarBoton, copiarBoton, pegarBoton, llenarAbajo, borrarContenido, confirmar, reclasificar, historial, borrar, irFilaNueva, detalle: () => verFicha(true)})[o.dataset.a]?.();
 });
+$("menu").addEventListener("keydown", e => {       // flechas dentro del menú
+  if (!["ArrowDown", "ArrowUp"].includes(e.key)) return;
+  e.preventDefault();
+  const xs = [...$("menu").querySelectorAll("button.op:not(.des):not([hidden])")], i = xs.indexOf(document.activeElement);
+  xs[(i + (e.key === "ArrowDown" ? 1 : -1) + xs.length) % xs.length]?.focus();
+});
+const aplicar = (f, nuevo) => { Object.assign(f, nuevo, {_b: undefined}); refrescar(); };
 async function confirmar() {
   const f = VISTA[sel.r]; if (!f) return;
-  try { Object.assign(f, await api(`/api/reportes/${f.id}/confirmar`, {method: "POST"})); refrescar(); toast("Clasificación confirmada."); }
+  try { aplicar(f, await api(`/api/reportes/${f.id}/confirmar`, {method: "POST"})); toast("Confirmado. Quedó pendiente de atender."); }
   catch (e) { toast(e.message, true); }
 }
 async function reclasificar() {
   const f = VISTA[sel.r]; if (!f) return;
-  try { Object.assign(f, await api(`/api/reportes/${f.id}/reclasificar`, {method: "POST"})); refrescar(); toast("Reclasificado con la red neuronal."); }
+  try { aplicar(f, await api(`/api/reportes/${f.id}/reclasificar`, {method: "POST"})); toast("La IA volvió a clasificar el reporte."); }
   catch (e) { toast(e.message, true); }
 }
 async function historial() {
   const f = VISTA[sel.r]; if (!f) return;
   const h = await api(`/api/reportes/${f.id}/historial`);
   $("hTit").textContent = `Historial del reporte ${f.id}`;
-  $("hCuerpo").innerHTML = `<p class="sub">${esc(f.mensaje)}</p><div class="scroll"><table class="hist"><tr><th>Fecha</th><th>De</th><th>A</th><th>Evento</th><th>Por</th></tr>
+  $("hCuerpo").innerHTML = `<p class="sub">${esc(f.mensaje)}</p><div class="scroll"><table class="hist"><tr><th>Cuándo</th><th>Estaba</th><th>Pasó a</th><th>Qué se hizo</th><th>Quién</th></tr>
     ${h.map(x => `<tr><td>${esc(fechaVer(x.fecha))}</td><td>${esc(x.origen || "—")}</td><td>${esc(x.destino)}</td><td>${esc(CFG.eventos[x.evento] || x.evento)}</td><td>${esc(x.usuario)}</td></tr>`).join("")}</table></div>`;
   $("dHist").showModal();
 }
 async function borrar() {
-  const g = rango(), ids = VISTA.slice(g.r1, Math.min(g.r2, VISTA.length - 1) + 1).map(f => f.id);
+  const g = rango(), ids = MARCADOS.size ? [...MARCADOS] : VISTA.slice(g.r1, Math.min(g.r2, VISTA.length - 1) + 1).map(f => f.id);
   if (!ids.length) return;
-  if (!(await confirmarDialogo(`¿Eliminar ${ids.length} ${ids.length === 1 ? "fila" : "filas"}? Esto no se puede deshacer.`))) return;
+  if (!(await confirmarDialogo(`¿Eliminar ${plural(ids.length, "reporte", "reportes")}? Esto no se puede deshacer.`))) return;
   try { for (const id of ids) await api(`/api/reportes/${id}`, {method: "DELETE"}); }
   catch (e) { toast(e.message, true); }
-  ancla = null; await cargar(); R.focus();
+  ancla = null; MARCADOS.clear(); await cargar(); R.focus();
 }
 function confirmarDialogo(msg, si = "Eliminar") {
   return new Promise(res => {
@@ -688,96 +796,178 @@ function confirmarDialogo(msg, si = "Eliminar") {
   });
 }
 
-// ================== pestañas: hojas y proyectos (como las hojas de un libro de Excel) ==================
+// ================== detalle del reporte (panel de la derecha) ==================
+const angosta = matchMedia("(max-width:900px)");
+let FICHA = leerLS("ficha", true), ficha_ = "";
+const enFicha = () => $("ficha").contains(document.activeElement) && document.activeElement.matches("textarea,select");
+function verFicha(si, recordar) {
+  $("app").classList.toggle("con-ficha", si && VISTA_ACT === "reportes");
+  $("bFicha").setAttribute("aria-pressed", si);
+  if (recordar) guardarLS("ficha", FICHA = si);
+  if (si) { ficha_ = ""; pintarFicha(); }
+}
+const opciones = (xs, v) => (xs.includes(v) || v == null ? xs : [v, ...xs]).map(o => `<option ${o === v ? "selected" : ""}>${esc(o)}</option>`).join("");
+function pintarFicha() {
+  const F = $("ficha");
+  if (!$("app").classList.contains("con-ficha")) return;
+  const cerrar = `<button class="fc-x" data-f="cerrar" aria-label="Cerrar el detalle" title="Cerrar">${ICO("x")}</button>`;
+  if (MARCADOS.size) {
+    ficha_ = "";
+    const campo = (k, t, xs) => `<label>${t}<select data-varios="${k}"><option value="">Dejar como está</option>${xs.map(o => Array.isArray(o) ? `<option value="${o[0]}">${esc(o[1])}</option>` : `<option>${esc(o)}</option>`).join("")}</select></label>`;
+    F.innerHTML = `<div class="fc-cab"><b>${plural(MARCADOS.size, "reporte elegido", "reportes elegidos")}</b>${cerrar}</div>
+      <p class="fc-de">Lo que cambies aquí se aplica a todos los elegidos.</p>
+      <div class="fc-campos">${campo("estado", "Estado", CFG.estados.filter(e => e !== "Por revisar"))}${campo("prioridad", "Prioridad", CFG.prioridades)}${campo("tipo", "Tipo", CFG.tipos)}${campo("area", "Área", CFG.areas)}
+      ${campo("persona", "Quién reportó", CFG.personas)}${campo("tabla_id", "Mover a la hoja", TABLAS.filter(t => t.editable).map(t => [t.id, corto(t.nombre)]))}</div>
+      <div class="fc-mas"><button data-f="soltar">${ICO("x")}Ya no elegir ninguno</button><button data-f="borrar" class="rojo">${ICO("borrar")}Eliminar los elegidos</button></div>`;
+    return;
+  }
+  const f = VISTA[sel.r];
+  if (!f) {
+    ficha_ = "";
+    F.innerHTML = `<div class="fc-cab"><b>Detalle</b>${cerrar}</div><div class="fc-vacia">${ICO("ficha")}<span>Elige un reporte de la lista para ver sus datos y cambiarlos aquí.</span></div>`;
+    return;
+  }
+  const firma = JSON.stringify([f.id, f.estado, f.revisar, f.mensaje, f.tipo, f.area, f.persona, f.prioridad, f.tabla_id, f.remitente, f.fecha]);
+  if (firma === ficha_ || (enFicha() && ficha_.startsWith(`[${f.id},`) && document.activeElement.tagName === "TEXTAREA")) return;
+  const foco = enFicha() ? document.activeElement.dataset.k : null, mismo = ficha_.startsWith(`[${f.id},`), alto = F.scrollTop;
+  ficha_ = firma;
+  const puede = editableFila(f), no = puede ? "" : "disabled";
+  const campo = (k, t, xs) => `<label>${t}<select data-k="${k}" ${no}>${opciones(xs, texto(f, COL[k]))}</select></label>`;
+  const pasos = puede ? pasosDe(f) : [];
+  F.innerHTML = `<div class="fc-cab"><b>Reporte ${f.id}</b>${pildora(f.estado, CLASE_ESTADO[f.estado])}${cerrar}</div>
+    <p class="fc-de">${esc(fechaFacil(f.fecha))} · ${esc(f.canal)}${f.remitente ? " · " + esc(f.remitente) : ""}</p>
+    ${puede ? "" : `<div class="fc-nota">${ICO("candado")}<span>Está en la hoja de <b>${esc(hojaDe(f.tabla_id)?.dueno_nombre || "otra persona")}</b>. Puedes verlo, pero no cambiarlo.</span></div>`}
+    ${puede && f.revisar ? `<div class="fc-duda"><b>¿La IA lo entendió bien?</b><p>Tuvo dudas. Corrige abajo lo que esté mal, o confirma si todo está bien.</p><button class="fc-bt prim" data-f="confirmar">${ICO("ok")}Los datos están bien</button></div>` : ""}
+    <label>Qué reportaron<textarea data-k="mensaje" ${no}>${esc(f.mensaje)}</textarea></label>
+    ${pasos.length && !f.revisar ? `<div class="fc-pasos"><h3>¿Qué sigue?</h3>${pasos.filter(([, ev]) => ev !== "cancelar").map(([d, ev]) => `<button class="fc-bt${ev === "iniciar" || ev === "terminar" ? " prim" : ""}" data-paso="${esc(d)}">${PASO[ev]}</button>`).join("")}</div>` : ""}
+    <div class="fc-campos">${campo("tipo", "Tipo", CFG.tipos)}${campo("area", "Área", CFG.areas)}${campo("persona", "Quién reportó", CFG.personas)}${campo("prioridad", "Prioridad", CFG.prioridades)}
+      <label class="ancho">Guardado en la hoja<select data-k="tabla_id" ${no}>${TABLAS.filter(t => t.editable || t.id === f.tabla_id).map(t => `<option value="${t.id}" ${t.id === f.tabla_id ? "selected" : ""}>${esc(t.nombre)}</option>`).join("")}</select></label></div>
+    <div class="fc-mas"><button data-f="historial">${ICO("reloj")}Ver historial</button>${puede ? `<button data-f="reclasificar">${ICO("ia")}Clasificar otra vez con la IA</button>
+      ${pasos.some(([, ev]) => ev === "cancelar") ? `<button data-paso="Cancelado">${ICO("x")}Cancelar el reporte</button>` : ""}<button data-f="borrar" class="rojo">${ICO("borrar")}Eliminar</button>` : ""}</div>`;
+  if (foco) F.querySelector(`[data-k="${foco}"]`)?.focus();
+  F.scrollTop = mismo ? alto : 0;
+}
+$("ficha").addEventListener("click", e => {
+  const b = e.target.closest("[data-f],[data-paso]"); if (!b) return;
+  if (b.dataset.paso) return guardar(VISTA[sel.r], "estado", b.dataset.paso);
+  ({cerrar: () => { verFicha(false, !angosta.matches); R.focus(); }, soltar: () => { MARCADOS.clear(); dibujarTabla(); if (angosta.matches || !FICHA) verFicha(false); }, confirmar, reclasificar, historial, borrar})[b.dataset.f]();
+});
+$("ficha").addEventListener("change", async e => {
+  const s = e.target, f = VISTA[sel.r];
+  if (s.dataset.varios) {
+    const k = s.dataset.varios, elegidos = FILAS.filter(x => MARCADOS.has(x.id)), mios = elegidos.filter(editableFila);
+    if (!s.value) return;
+    await guardarLote(mios.map(x => ({f: x, k, valor: s.value})), [], {aviso: `Listo: {n} de ${elegidos.length} reportes cambiaron.`});
+    if (mios.length < elegidos.length) toast(`${plural(elegidos.length - mios.length, "reporte es", "reportes son")} de otra persona y no se ${elegidos.length - mios.length === 1 ? "cambió" : "cambiaron"}.`, true);
+    return;
+  }
+  if (!f || !s.dataset.k) return;
+  if (s.dataset.k === "mensaje" && !s.value.trim()) { s.value = f.mensaje; return toast("El mensaje no puede quedar vacío.", true); }
+  guardar(f, s.dataset.k, s.value);
+});
+angosta.addEventListener("change", () => verFicha(!angosta.matches && FICHA));
+$("bFicha").onclick = () => verFicha(!$("app").classList.contains("con-ficha"), true);
+
+// ================== abajo: en qué hoja estoy ==================
 const DIA_CORTO = {"Lunes": "Lun", "Martes": "Mar", "Miércoles": "Mié", "Jueves": "Jue", "Viernes": "Vie", "Sábado": "Sáb", "Domingo": "Dom"};
 const corto = n => { const m = n.match(/^(\S+) (\d+ \S+) (\d{4})(.*)$/); if (!m || !DIA_CORTO[m[1]]) return n; return `${DIA_CORTO[m[1]]} ${m[2]}${m[3] == new Date().getFullYear() ? "" : " " + m[3]}${m[4]}`; };
 const iniciales = n => String(n || "?").trim().split(/\s+/).slice(0, 2).map(x => x[0]).join("").toUpperCase();
-const ICO_P = `<svg class="ico-t"><use href="#i-proyecto"/></svg>`, ICO_C = `<svg class="ico-t"><use href="#i-candado"/></svg>`;
-function ordenTabs() {                     // el orden de las pestañas (también para Ctrl+Re Pág / Av Pág)
+function ordenTabs() {                     // el orden de las hojas (también para Ctrl+Re Pág / Av Pág)
   const mias = TABLAS.filter(t => t.propia), entrada = TABLAS.filter(t => t.compartida), otras = TABLAS.filter(t => !t.propia && !t.compartida);
   return {mias, entrada, otras, lista: ["todas", ...PROYECTOS.map(x => "p" + x.id), ...mias.map(t => t.id), ...entrada.map(t => t.id), ...otras.map(t => t.id)]};
 }
+let CUENTA = new Map();                    // reportes por hoja
+const nReportes = id => CUENTA.get(id) || 0;
+const nProyecto = x => x.hojas.reduce((a, h) => a + nReportes(h), 0);
+const hojaDeHoy = () => TABLAS.filter(t => t.compartida && t.fecha === hoyISO()).sort((a, b) => b.id - a.id)[0];
+function lugares() {                       // pocos botones fijos: cada uno es un grupo, sin importar cuántas hojas haya
+  const o = ordenTabs(), hoy = hojaDeHoy();
+  const deHoja = t => ({v: t.id, n: corto(t.nombre), d: `${t.compartida || t.propia ? "" : t.dueno_nombre + " · "}${plural(nReportes(t.id), "reporte", "reportes")}`, i: t.editable ? "lista" : "candado"});
+  return [
+    {id: "todas", ic: "lista", n: "Todos", d: plural(FILAS.length, "reporte", "reportes"), xs: [{v: "todas"}]},
+    hoy && {id: "hoy", ic: "hoy", n: "Hoy", d: plural(nReportes(hoy.id), "reporte", "reportes"), xs: [{v: hoy.id}]},
+    {id: "mias", ic: "persona", n: "Mis hojas", xs: o.mias.map(deHoja)},
+    {id: "dias", ic: "reloj", n: "Otros días", xs: o.entrada.filter(t => t !== hoy).map(deHoja)},
+    {id: "equipo", ic: "equipo", n: "Del equipo", xs: o.otras.map(deHoja)},
+    {id: "proy", ic: "proyecto", n: "Proyectos", xs: PROYECTOS.map(x => ({v: "p" + x.id, n: x.nombre, d: `${plural(x.hojas.length, "hoja", "hojas")} · ${plural(nProyecto(x), "reporte", "reportes")}`, i: "proyecto"}))},
+  ].filter(g => g && g.xs.length);
+}
 function pintarTabs() {
-  const cuenta = id => FILAS.filter(f => f.tabla_id === id).length, o = ordenTabs();
-  const tab = t => `<button role="tab" data-t="${t.id}" class="${t.id === TABLA ? "on" : ""}${t.compartida ? " compartida" : ""}${!t.editable ? " ajena" : ""}${t.compartida && t.fecha === hoyISO() ? " hoy" : ""}"
-    title="${esc(t.nombre)} · ${t.compartida ? "Entrada del área (compartida)" : "de " + esc(t.dueno_nombre)}${t.editable ? "" : " · solo lectura"} · ${cuenta(t.id)} reportes">${!t.compartida && !t.propia ? `<span class="ini">${esc(iniciales(t.dueno_nombre))}</span>` : ""}${!t.editable ? ICO_C : ""}${esc(corto(t.nombre))}<em>${cuenta(t.id)}</em></button>`;
-  const grupo = (titulo, xs) => xs.length ? `<span class="grupo-t">${titulo}</span>` + xs.map(tab).join("") : "";
-  $("tabs").innerHTML = `<button role="tab" data-t="todas" class="${TABLA === "todas" ? "on" : ""}" title="Todos los reportes de todas las hojas">Todas<em>${FILAS.length}</em></button>`
-    + (PROYECTOS.length ? `<span class="grupo-t">Proyectos</span>` + PROYECTOS.map(x => `<button role="tab" data-t="p${x.id}" class="proy${TABLA === "p" + x.id ? " on" : ""}"
-      title="Proyecto «${esc(x.nombre)}»: junta ${x.hojas.length} hojas · ${FILAS.filter(f => x.hojas.includes(f.tabla_id)).length} reportes">${ICO_P}${esc(x.nombre)}<em>${FILAS.filter(f => x.hojas.includes(f.tabla_id)).length}</em></button>`).join("") : "")
-    + grupo("Mis hojas", o.mias) + grupo("Entrada del área", o.entrada) + grupo("Del equipo", o.otras);
-  $("tabs").querySelector(".on")?.scrollIntoView({block: "nearest", inline: "nearest"});
+  CUENTA = new Map(); for (const f of FILAS) CUENTA.set(f.tabla_id, (CUENTA.get(f.tabla_id) || 0) + 1);
+  $("tabs").innerHTML = lugares().map(g => {
+    const act = g.xs.find(x => String(x.v) === String(TABLA)), uno = g.xs.length === 1;
+    const n = g.d ? g.n : act ? act.n : uno && g.id === "mias" ? "Mi hoja" : g.n, d = g.d || (act ? g.n : uno ? g.xs[0].n : plural(g.xs.length, g.id === "proy" ? "proyecto" : "hoja", g.id === "proy" ? "proyectos" : "hojas"));
+    return `<button data-g="${g.id}" class="${act ? "on" : ""}" ${act ? 'aria-current="true"' : ""} ${uno ? "" : 'aria-haspopup="menu"'}>${ICO(g.ic)}<span><b>${esc(n)}</b><small>${esc(d)}</small></span>${uno ? "" : `<svg class="sube"><use href="#i-subirmenu"/></svg>`}</button>`;
+  }).join("") + `<button class="crear" id="bNuevaTabla" aria-haspopup="menu">${ICO("mas")}<span><b>Crear</b><small>hoja o proyecto</small></span></button>`;
 }
 function irTabla(t) {
   TABLA = t === "todas" ? "todas" : String(t)[0] === "p" ? String(t) : +t; guardarLS("tabla", TABLA);
-  NUEVA = {}; sel = {r: 0, c: sel.c}; ancla = null; filtros = {}; sincronizarRapidos();
+  NUEVA = {}; ancla = null; filtros = {}; MARCADOS.clear();
   const u = new URL(location); u.searchParams.delete("tabla"); u.searchParams.delete("proyecto");
   if (esProyecto()) u.searchParams.set("proyecto", TABLA.slice(1)); else if (TABLA !== "todas") u.searchParams.set("tabla", TABLA);
   history.replaceState(null, "", u);
-  refrescar(); R.focus();
+  nuevoFiltro(); R.focus();
 }
 function cambiarTabla(paso) {
   const l = ordenTabs().lista, i = l.indexOf(TABLA);
   irTabla(l[Math.max(0, Math.min(l.length - 1, i + paso))]);
 }
 $("tabs").addEventListener("click", e => {
-  const b = e.target.closest("[data-t]"); if (!b || b.querySelector("input")) return;
-  if (String(TABLA) === b.dataset.t) return;            // ya está abierta: no se redibuja (deja funcionar el doble clic)
-  irTabla(b.dataset.t);
+  const b = e.target.closest("button"); if (!b) return;
+  const r = b.getBoundingClientRect();
+  if (b.id === "bNuevaTabla") return menuCrear(r);
+  const g = lugares().find(x => x.id === b.dataset.g);
+  if (g.xs.length === 1) return String(TABLA) === String(g.xs[0].v) ? R.focus() : irTabla(g.xs[0].v);
+  abrirMenu(r.left, r.top - 8, `<div class="sub-t">${g.n}</div>${g.xs.length > 8 ? `<input class="m-busca" type="search" placeholder="Buscar una hoja" aria-label="Buscar una hoja">` : ""}`
+    + g.xs.map(x => `<button class="op${String(x.v) === String(TABLA) ? " on" : ""}" data-m="${x.v}"><span class="iz">${ICO(x.i)}<span>${esc(x.n)}</span></span><em>${esc(x.d)}</em></button>`).join("")
+    + (g.id === "proy" ? `<hr><button class="op" data-m="nuevoP">Juntar hojas en otro proyecto…</button>` : g.id === "mias" ? `<hr><button class="op" data-m="nueva">Crear otra hoja…</button>` : ""),
+    m => m === "nuevoP" ? dialogoProyecto(null) : m === "nueva" ? nuevaTabla() : irTabla(m), true);
+  const q = $("menu").querySelector(".m-busca");
+  if (q) q.oninput = () => $("menu").querySelectorAll("[data-m]").forEach(o => o.hidden = !sinAcentos(o.textContent).includes(sinAcentos(q.value)));
 });
-$("tabs").addEventListener("dblclick", e => {
-  const b = e.target.closest("[data-t]"); if (!b || b.dataset.t === "todas") return;
-  if (b.dataset.t[0] === "p") { const x = PROYECTOS.find(y => "p" + y.id === b.dataset.t); if (x?.editable) dialogoProyecto(x); return; }
-  const t = hojaDe(+b.dataset.t);
-  if (t.propia || CFG.yo.rol === "admin") renombrarEnLinea(b); else toast("Solo su dueño puede cambiarle el nombre.");
-});
-function abrirMenu(x, y, html, acciones) {
-  const m = $("menu"); m.innerHTML = html; m.hidden = false;
-  m.style.left = Math.min(x, innerWidth - m.offsetWidth - 8) + "px"; m.style.top = Math.min(y, innerHeight - m.offsetHeight - 8) + "px";
+const menuCrear = r => abrirMenu(r.left, r.top - 8, `<button class="op" data-m="hoja"><span class="iz">${ICO("lista")}<span>Una hoja nueva<small>Tuya, para separar reportes</small></span></span></button>
+  <button class="op" data-m="proy"><span class="iz">${ICO("proyecto")}<span>Un proyecto<small>Junta varias hojas en una sola lista</small></span></span></button>`,
+  m => m === "hoja" ? nuevaTabla() : dialogoProyecto(null, typeof TABLA === "number" ? [TABLA] : []), true);
+function abrirMenu(x, y, html, acciones, arriba) {
+  const m = $("menu"); m.innerHTML = html;
   m.onclick = ev => { const o = ev.target.closest("[data-m]"); if (!o || o.classList.contains("des")) return; m.hidden = true; m.onclick = null; acciones(o.dataset.m, o.dataset.v); };
+  ponerMenu(x, y, arriba);
+  (m.querySelector(".m-busca") || m.querySelector("button.op.on") || m.querySelector("button.op"))?.focus({preventScroll: false});
 }
-$("tabs").addEventListener("contextmenu", e => {
-  const b = e.target.closest("[data-t]"); if (!b || b.dataset.t === "todas") return;
-  e.preventDefault();
-  if (b.dataset.t[0] === "p") {
-    const x = PROYECTOS.find(y => "p" + y.id === b.dataset.t);
-    return abrirMenu(e.clientX, e.clientY, `<div class="sub-t">Proyecto de ${esc(x.dueno_nombre || "—")}</div>
-      <div class="op${x.editable ? "" : " des"}" data-m="editar">Elegir hojas o cambiar nombre…</div><div class="op" data-m="exp">Descargar el proyecto en Excel</div><hr>
-      <div class="op${x.editable ? "" : " des"}" data-m="del">Eliminar el proyecto (las hojas se quedan)</div>`, async m => {
-      if (m === "editar") dialogoProyecto(x);
-      if (m === "exp") descargar("xlsx", null, x.id);
-      if (m === "del" && await confirmarDialogo(`¿Eliminar el proyecto «${x.nombre}»? Sus hojas y reportes no se borran.`)) {
-        try { await api(`/api/proyectos/${x.id}`, {method: "DELETE"}); if (TABLA === "p" + x.id) TABLA = "todas"; await cargar(); toast("Proyecto eliminado."); } catch (err) { toast(err.message, true); }
-      }
-    });
-  }
-  const t = hojaDe(+b.dataset.t), propia = t.propia || CFG.yo.rol === "admin", vacia = !FILAS.some(f => f.tabla_id === t.id);
-  const editablesP = PROYECTOS.filter(x => x.editable);
-  abrirMenu(e.clientX, e.clientY, `<div class="sub-t">${t.compartida ? "Entrada del área (compartida)" : "Hoja de " + esc(t.dueno_nombre)}${t.editable ? "" : " · solo lectura"}</div>
-    <div class="op${propia && !t.compartida || CFG.yo.rol === "admin" ? "" : " des"}" data-m="ren">Cambiar nombre</div><div class="op" data-m="exp">Descargar esta hoja en Excel</div><hr>
-    <div class="sub-t">Juntar en un proyecto</div>${editablesP.map(x => `<div class="op${x.hojas.includes(t.id) ? " des" : ""}" data-m="agregar" data-v="${x.id}">Agregar a «${esc(x.nombre)}»${x.hojas.includes(t.id) ? " ✓" : ""}</div>`).join("")}
-    <div class="op" data-m="nuevoP">Proyecto nuevo con esta hoja…</div><hr>
-    <div class="op" data-m="nueva">Hoja nueva <kbd>Shift+F11</kbd></div>
-    <div class="op${propia && vacia ? "" : " des"}" data-m="del">Eliminar hoja (solo si está vacía)</div>`, async (m, v) => {
-    if (m === "ren") renombrarEnLinea(b);
-    if (m === "exp") descargar("xlsx", t.id);
-    if (m === "nueva") nuevaTabla();
-    if (m === "nuevoP") dialogoProyecto(null, [t.id]);
-    if (m === "agregar") { const x = PROYECTOS.find(y => y.id === +v); try { await api(`/api/proyectos/${x.id}`, {method: "PATCH", body: {hojas: [...x.hojas, t.id]}}); await cargar(); toast(`«${t.nombre}» se agregó al proyecto «${x.nombre}».`); } catch (err) { toast(err.message, true); } }
-    if (m === "del") { try { await api(`/api/tablas/${t.id}`, {method: "DELETE"}); if (TABLA === t.id) TABLA = "todas"; await cargar(); toast("Hoja eliminada."); } catch (err) { toast(err.message, true); } }
+// --- opciones de la hoja abierta (botón con su nombre, arriba) ---
+$("bHoja").onclick = () => {
+  const r = $("bHoja").getBoundingClientRect(), x = proyectoActual(), t = typeof TABLA === "number" ? hojaDe(TABLA) : null;
+  const o = (m, ic, txt, extra = "", v = "") => `<button class="op ${extra}" data-m="${m}" data-v="${v}"><span class="iz">${ICO(ic)}<span>${txt}</span></span></button>`;
+  if (x) return abrirMenu(r.left, r.bottom + 4, (x.editable ? o("editar", "proyecto", "Elegir hojas o cambiar nombre…") : `<div class="sub-t">Proyecto de ${esc(x.dueno_nombre || "otra persona")}</div>`)
+    + o("exp", "bajar", "Descargar en Excel") + (x.editable ? "<hr>" + o("del", "borrar", "Eliminar el proyecto", "rojo") : ""), async m => {
+    if (m === "editar") dialogoProyecto(x);
+    if (m === "exp") descargar("xlsx", null, x.id);
+    if (m === "del" && await confirmarDialogo(`¿Eliminar el proyecto «${x.nombre}»? Sus hojas y reportes no se borran.`)) {
+      try { await api(`/api/proyectos/${x.id}`, {method: "DELETE"}); TABLA = "todas"; await cargar(); toast("Proyecto eliminado. Las hojas siguen aquí."); } catch (err) { toast(err.message, true); }
+    }
   });
-});
-function renombrarEnLinea(b) {
-  const t = hojaDe(+b.dataset.t);
-  b.innerHTML = `<input class="tab-ed" value="${esc(t.nombre)}" aria-label="Nombre de la hoja">`;
-  const i = b.querySelector("input"); i.focus(); i.select();
-  const fin = async ok => {
-    i.onblur = null;
-    if (ok && i.value.trim() && i.value.trim() !== t.nombre) { try { await api(`/api/tablas/${t.id}`, {method: "PATCH", body: {nombre: i.value}}); toast("Nombre cambiado."); } catch (e) { toast(e.message, true); } }
-    await cargar();
-  };
-  i.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") fin(true); if (e.key === "Escape") fin(false); };
-  i.onblur = () => fin(true);
+  if (!t) return abrirMenu(r.left, r.bottom + 4, o("exp", "bajar", "Descargar todo en Excel") + o("nuevoP", "proyecto", "Juntar algunas hojas en un proyecto…"), m => m === "exp" ? descargar("xlsx", null, null, "todo") : dialogoProyecto(null));
+  const admin = CFG.yo.rol === "admin", renombra = admin || t.propia && !t.compartida, vacia = !nReportes(t.id);
+  const libres = PROYECTOS.filter(p => p.editable && !p.hojas.includes(t.id));
+  abrirMenu(r.left, r.bottom + 4, (renombra ? o("ren", "ficha", "Cambiar nombre…") : "") + o("exp", "bajar", "Descargar en Excel") + "<hr>"
+    + libres.map(p => o("agregar", "proyecto", `Agregar al proyecto «${esc(p.nombre)}»`, "", p.id)).join("") + o("nuevoP", "proyecto", "Juntar con otras hojas…")
+    + ((t.propia || admin) && vacia ? "<hr>" + o("del", "borrar", "Eliminar esta hoja vacía", "rojo") : ""), async (m, v) => {
+    try {
+      if (m === "ren") { const n = await pedirTexto("Cambiar el nombre de la hoja", t.nombre); if (n && n !== t.nombre) { await api(`/api/tablas/${t.id}`, {method: "PATCH", body: {nombre: n}}); await cargar(); toast("Nombre cambiado."); } }
+      if (m === "exp") descargar("xlsx", t.id);
+      if (m === "nuevoP") dialogoProyecto(null, [t.id]);
+      if (m === "agregar") { const p = PROYECTOS.find(y => y.id === +v); await api(`/api/proyectos/${p.id}`, {method: "PATCH", body: {hojas: [...p.hojas, t.id]}}); await cargar(); toast(`«${t.nombre}» ya es parte del proyecto «${p.nombre}».`); }
+      if (m === "del") { await api(`/api/tablas/${t.id}`, {method: "DELETE"}); TABLA = "todas"; await cargar(); toast("Hoja eliminada."); }
+    } catch (err) { toast(err.message, true); }
+  });
+};
+function pedirTexto(tit, valor) {
+  return new Promise(res => {
+    const d = document.createElement("dialog");
+    d.innerHTML = `<form method="dialog"><h2>${esc(tit)}</h2><input name="v" value="${esc(valor)}" aria-label="Nombre" maxlength="80" required><div class="acciones"><button value="no" formnovalidate>Cancelar</button><button class="prim" value="si">Guardar</button></div></form>`;
+    document.body.append(d); d.showModal(); d.querySelector("input").select();
+    d.addEventListener("close", () => { res(d.returnValue === "si" ? d.querySelector("input").value.trim() : ""); d.remove(); });
+  });
 }
 function nuevaTabla() {
   $("fTabla").reset(); $("tFecha").value = hoyISO();
@@ -819,24 +1009,16 @@ $("fProyecto").addEventListener("submit", async e => {
     const body = {nombre: $("pNombre").value, hojas};
     const x = PROY_ED ? await api(`/api/proyectos/${PROY_ED.id}`, {method: "PATCH", body}) : await api("/api/proyectos", {method: "POST", body});
     $("dProyecto").close(); await cargar(); irTabla("p" + x.id);
-    toast(`Proyecto «${x.nombre}»: ${x.hojas.length} hojas juntas en una sola tabla.`);
+    toast(`Proyecto «${x.nombre}»: ${plural(x.hojas.length, "hoja junta", "hojas juntas")} en una sola lista.`);
   } catch (err) { toast(err.message, true); }
 });
-$("bNuevaTabla").onclick = e => {
-  const r = e.currentTarget.getBoundingClientRect();
-  abrirMenu(r.left, r.top - 110, `<div class="op" data-m="hoja">Hoja nueva (tuya) <kbd>Shift+F11</kbd></div><div class="op" data-m="proy">Proyecto nuevo: juntar hojas…</div>`,
-    m => m === "hoja" ? nuevaTabla() : dialogoProyecto(null, typeof TABLA === "number" ? [TABLA] : []));
-};
-$("tabIzq").onclick = () => cambiarTabla(-1); $("tabDer").onclick = () => cambiarTabla(1);
-$("bProyecto").onclick = () => dialogoProyecto(null, typeof TABLA === "number" ? [TABLA] : []);
-
 // ================== buscar y reemplazar ==================
 function abrirReemplazar() { $("fReemplazar").reset(); $("rCuenta").textContent = ""; $("dReemplazar").showModal(); $("rBuscar").value = busqueda; $("rBuscar").focus(); }
 const patron = () => { const q = $("rBuscar").value; return q ? new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $("rMay").checked ? "g" : "gi") : null; };
 ["rBuscar", "rCol", "rMay"].forEach(id => $(id).addEventListener("input", () => {
   const p = patron(); if (!p) return $("rCuenta").textContent = "";
   const n = VISTA.filter(f => p.test(String(f[$("rCol").value] || "")) && (p.lastIndex = 0, true)).length;
-  $("rCuenta").textContent = n ? `Aparece en ${n} ${n === 1 ? "fila" : "filas"} visibles.` : "No aparece en las filas visibles.";
+  $("rCuenta").textContent = n ? `Aparece en ${plural(n, "reporte", "reportes")}.` : "No aparece en los reportes que estás viendo.";
 }));
 $("fReemplazar").addEventListener("submit", async e => {
   if (e.submitter?.value !== "ok") return;
@@ -847,27 +1029,26 @@ $("fReemplazar").addEventListener("submit", async e => {
     .filter(x => k !== "mensaje" || x.valor.trim());
   if (!cambios.length) return toast("No hay nada que reemplazar.");
   $("dReemplazar").close();
-  await guardarLote(cambios, [], {aviso: "Reemplazado en {n} filas. Ctrl+Z para deshacer."});
+  await guardarLote(cambios, [], {aviso: "Reemplazado en {n} reportes."});
 });
 
 // ================== atajos (ayuda) ==================
 const ATAJOS = [
   ["Moverse", [["Flechas", "Moverse una celda"], ["Tab / Shift+Tab", "Celda derecha / izquierda"], ["Enter / Shift+Enter", "Celda de abajo / arriba"],
-    ["Ctrl+Flecha", "Ir al borde de la tabla"], ["Inicio", "Primera columna"], ["Ctrl+Inicio / Ctrl+Fin", "Primera / última celda"],
-    ["Re Pág / Av Pág", "Subir / bajar una pantalla"], ["Ctrl+Re Pág / Ctrl+Av Pág", "Tabla anterior / siguiente"]]],
-  ["Seleccionar", [["Shift+Flechas", "Ampliar la selección"], ["Shift+clic o arrastrar", "Elegir un rango"], ["Clic en la letra o el número", "Elegir toda la columna o la fila"],
-    ["Ctrl+Espacio", "Toda la columna"], ["Shift+Espacio", "Toda la fila"], ["Ctrl+A", "Toda la tabla"]]],
+    ["Ctrl+Flecha", "Ir al borde de la lista"], ["Inicio", "Primera columna"], ["Ctrl+Inicio / Ctrl+Fin", "Primera / última celda"],
+    ["Re Pág / Av Pág", "Subir / bajar una pantalla"], ["Ctrl+Re Pág / Ctrl+Av Pág", "Hoja anterior / siguiente"]]],
+  ["Seleccionar", [["Shift+Flechas", "Ampliar la selección"], ["Shift+clic o arrastrar", "Elegir un rango"], ["Clic en la letra o el número", "Toda la columna o la fila (modo Excel)"],
+    ["Ctrl+Espacio", "Toda la columna"], ["Shift+Espacio", "Toda la fila"], ["Ctrl+A", "Toda la lista"]]],
   ["Escribir y editar", [["Escribir", "Reemplaza el contenido de la celda"], ["F2 o doble clic", "Editar lo que ya tiene"], ["Enter", "Guardar y bajar"], ["Esc", "Cancelar"],
     ["Alt+↓", "Abrir la lista de opciones"], ["Supr", "Borrar el contenido"], ["Retroceso", "Borrar y escribir de nuevo"], ["Ctrl+Enter", "Poner lo escrito en todas las celdas elegidas"],
     ["Ctrl+D", "Llenar hacia abajo (copia la primera fila)"], ["Ctrl+;", "Fecha de hoy (en Fecha/hora)"], ["Ctrl+Shift+;", "Hora actual"]]],
   ["Copiar y deshacer", [["Ctrl+C", "Copiar (se pega igual en Excel)"], ["Ctrl+X", "Cortar"], ["Ctrl+V", "Pegar. Si pegas varias filas de Excel al final, se crean reportes nuevos"],
     ["Ctrl+Z", "Deshacer"], ["Ctrl+Y o Ctrl+Shift+Z", "Rehacer"]]],
-  ["Filas y tablas", [["Ctrl + +", "Ir a la fila nueva (al final, con *)"], ["Ctrl + −", "Eliminar las filas elegidas"], ["Shift+F11", "Tabla nueva para un día"],
-    ["Doble clic en una pestaña", "Cambiar el nombre de la tabla"], ["Clic derecho en una pestaña", "Descargar, renombrar o eliminar la tabla"]]],
-  ["Buscar y filtrar", [["Ctrl+F", "Buscar"], ["Ctrl+H", "Buscar y reemplazar"], ["Ctrl+Shift+L", "Mostrar u ocultar los filtros"], ["▾ en un encabezado", "Ordenar y filtrar esa columna"],
-    ["Doble clic en el borde de una letra", "Ajustar el ancho de la columna"]]],
-  ["Archivo", [["Ctrl+S", "No hace falta: todo se guarda solo"], ["Ctrl+O", "Abrir un Excel o CSV para continuar con esa tabla"], ["Arrastrar un archivo", "Lo mismo que Ctrl+O"],
-    ["Ctrl+P", "Imprimir la tabla"], ["F1 o ?", "Ver esta ayuda"], ["Shift+F10", "Menú de la celda (como el clic derecho)"]]],
+  ["Reportes y hojas", [["Ctrl + +", "Escribir un reporte al final de la lista"], ["Ctrl + −", "Eliminar los reportes elegidos"], ["Shift+F11", "Crear una hoja"]]],
+  ["Buscar y filtrar", [["Ctrl+F", "Buscar"], ["Ctrl+H", "Buscar y reemplazar"], ["Ctrl+Shift+L", "Mostrar u ocultar los filtros"], ["Clic en un título", "Ordenar o filtrar esa columna"],
+    ["Doble clic en el borde de un título", "Ajustar el ancho de la columna"]]],
+  ["Archivo", [["Ctrl+S", "No hace falta: todo se guarda solo"], ["Ctrl+O", "Traer un Excel o CSV"], ["Arrastrar un archivo", "Lo mismo que Ctrl+O"],
+    ["Ctrl+P", "Imprimir la lista"], ["F1 o ?", "Ver esta ayuda"], ["Shift+F10", "Menú de la celda (como el clic derecho)"]]],
 ];
 const teclas = t => t.split(/( \/ | o )/).map(p => p === " / " || p === " o " ? `<span class="o">${p.trim()}</span>` : p.split(/\+(?!$)/).map(x => `<kbd>${esc(x)}</kbd>`).join("+")).join(" ");
 function pintarAtajos(q = "") {
@@ -878,64 +1059,104 @@ function pintarAtajos(q = "") {
     return vis.length ? `<section><h3>${g}</h3><dl>${vis.map(([t, d]) => `<dt>${teclas(t)}</dt><dd>${esc(d)}</dd>`).join("")}</dl></section>` : "";
   }).join("") || `<p class="sub">No encontré un atajo con «${esc(q)}».</p>`;
 }
-function abrirAtajos() { $("aBuscar").value = ""; pintarAtajos(); $("aInicio").checked = leerLS("consejo", true); $("dAtajos").showModal(); $("aBuscar").focus(); }
+const TAREAS = [   // qué quiere hacer la persona → botón que se lo muestra en la pantalla
+  ["Registrar algo que pasó", "Escribe el mensaje tal cual; la IA llena lo demás.", "#bNuevo"],
+  ["Cambiar o corregir un dato", "Haz clic en el reporte y cámbialo en el detalle. Se guarda solo.", "#ficha"],
+  ["Avisar que ya se atendió", "En el detalle: «Empezar a atender» y después «Marcar como atendido».", "#ficha"],
+  ["Ver solo lo pendiente", "Los botones de colores muestran un estado a la vez.", "#chips"],
+  ["Cambiar varios a la vez", "Marca las casillas de la izquierda y elige el cambio en el detalle.", "#marcaTodos"],
+  ["Ver otro día, mis hojas o un proyecto", "Se elige en la barra de abajo.", "#tabs"],
+  ["Sacar un Excel o PDF", "Con la lista que estás viendo o con las fechas que elijas.", "#bDescargar"],
+  ["Regresar un error", "Deshace el último cambio.", "#bDeshacer"]];
+function abrirAtajos() {
+  $("aBuscar").value = ""; pintarAtajos(); $("aTeclas").open = EXCEL;
+  $("tareas").innerHTML = TAREAS.map(([q, c, d]) => `<div><b>${q}</b><p>${c}</p><button type="button" data-ver="${d}">Mostrar</button></div>`).join("");
+  $("dAtajos").showModal(); $("dAtajos").scrollTop = 0; $("dAtajos").querySelector(".prim").focus({preventScroll: true});
+}
+$("tareas").addEventListener("click", e => {
+  const b = e.target.closest("[data-ver]"); if (!b) return;
+  $("dAtajos").close(); if (VISTA_ACT !== "reportes") irHoja("reportes");
+  if (b.dataset.ver === "#ficha") verFicha(true);
+  const el = document.querySelector(b.dataset.ver); if (!el) return;
+  el.classList.add("pulso"); setTimeout(() => el.classList.remove("pulso"), 3400);
+});
 $("aBuscar").addEventListener("input", e => pintarAtajos(e.target.value));
 $("aBuscar").addEventListener("keydown", e => { if (e.key === "Escape") { e.preventDefault(); $("dAtajos").close(); } });
-$("aInicio").onchange = e => guardarLS("consejo", e.target.checked);
 $("dAtajos").addEventListener("close", () => R.focus());
-["bAtajos", "bAyudaTop", "bAyudaPie"].forEach(id => $(id).onclick = abrirAtajos);
+$("bAyudaTop").onclick = abrirAtajos;
 
-// ================== cinta ==================
-function botonesEstado() {
-  const f = VISTA[sel.r], b = $("bEstados");
-  b.innerHTML = f ? Object.entries(CFG.transiciones[f.estado] || {}).map(([d, ev]) =>
-    `<button data-est="${esc(d)}"><svg><use href="#i-flecha"/></svg>${esc(CFG.eventos[ev] || ev)}</button>`).join("") : "";
-  const puede = f && editableFila(f);
-  if (!puede) b.innerHTML = "";
-  $("bConfirmar").disabled = !puede || !f.revisar;
-  for (const id of ["bReclasificar", "bBorrar"]) $(id).disabled = !puede;
-  $("bHistorial").disabled = !f;
-  $("bDeshacer").disabled = !PILA_DESHACER.length; $("bRehacer").disabled = !PILA_REHACER.length;
+// ================== botones de arriba ==================
+$("bCopiar").onclick = copiarBoton; $("bPegar").onclick = pegarBoton; $("bCortar").onclick = cortarBoton; $("bLlenar").onclick = llenarAbajo;
+$("bDeshacer").onclick = undo; $("bRehacer").onclick = redo;
+function cambiarTema() { const o = ["claro", "oscuro", "auto"], t = o[(o.indexOf(Tema.get()) + 1) % 3]; Tema.set(t); api("/api/yo", {method: "PATCH", body: {tema: t}}).catch(() => {}); toast("Colores: " + NOM_TEMA[t]); }
+const NOM_TEMA = {claro: "claros", oscuro: "oscuros", auto: "según tu equipo"};
+$("bMas").onclick = () => {
+  const r = $("bMas").getBoundingClientRect();
+  const o = (m, ic, txt, d = "", on = "") => `<button class="op ${on}" data-m="${m}"><span class="iz">${ICO(ic)}<span>${txt}${d ? `<small>${d}</small>` : ""}</span></span></button>`;
+  abrirMenu(r.right - 320, r.bottom + 4, o("abrir", "abrir", "Traer un Excel…", "También puedes arrastrarlo a la pantalla") + o("reemplazar", "reemplazar", "Cambiar una palabra en todos…") + o("imprimir", "imprimir", "Imprimir la lista") + "<hr>"
+    + (EXCEL ? "" : o("columnas", "lista", "Elegir columnas…")) + o("excel", "xls", EXCEL ? "Volver a la lista sencilla" : "Modo Excel", EXCEL ? "Solo los datos esenciales" : "Celdas con letras y números, y todas las columnas") + o("tema", "tema", "Cambiar colores", "Ahora: " + NOM_TEMA[Tema.get()]) + "<hr>"
+    + o("ia", "ia", "Cómo clasifica la IA") + (CFG.yo.rol === "admin" ? o("pruebas", "mas", "Herramientas de prueba…") : ""),
+    m => ({abrir: () => $("archivo").click(), reemplazar: abrirReemplazar, imprimir: imprimir, columnas: elegirColumnas, excel: () => modoExcel(!EXCEL), tema: cambiarTema, ia: () => irHoja("modelo"), pruebas: () => $("dPruebas").showModal()})[m]());
+};
+function modoExcel(si) {
+  guardarLS("modoExcel", EXCEL = si); MARCADOS.clear(); ancla = null;
+  if (VISTA_ACT !== "reportes") irHoja("reportes");
+  refrescar(); ver(); verFicha(!si && FICHA && !angosta.matches);
+  toast(si ? "Modo Excel: todas las columnas y las celdas con letras y números." : "Lista sencilla.", false, {texto: "Regresar", hacer: () => modoExcel(!si)});
 }
-$("bEstados").addEventListener("click", e => { const b = e.target.closest("[data-est]"); if (b) guardar(VISTA[sel.r], "estado", b.dataset.est); });
-$("bConfirmar").onclick = confirmar; $("bReclasificar").onclick = reclasificar; $("bHistorial").onclick = historial;
-$("bBorrar").onclick = borrar; $("bCopiar").onclick = copiarBoton; $("bPegar").onclick = pegarBoton; $("bCortar").onclick = cortarBoton;
-$("bLlenar").onclick = llenarAbajo; $("bDeshacer").onclick = undo; $("bRehacer").onclick = redo; $("bFila").onclick = irFilaNueva;
-$("bAZ").onclick = () => { orden = {k: COLS[sel.c].k, d: 1}; guardarLS("orden", orden); refrescar(); };
-$("bZA").onclick = () => { orden = {k: COLS[sel.c].k, d: -1}; guardarLS("orden", orden); refrescar(); };
-$("bFiltros").onclick = alternarFiltros; $("bReemplazar").onclick = abrirReemplazar;
-$("bSinFiltro").onclick = () => { filtros = {}; busqueda = ""; $("buscar").value = ""; sincronizarRapidos(); refrescar(); };
-$("bImprimir").onclick = () => window.print();
-$("bTema").onclick = () => { const o = ["claro", "oscuro", "auto"], t = o[(o.indexOf(Tema.get()) + 1) % 3]; Tema.set(t); api("/api/yo", {method: "PATCH", body: {tema: t}}).catch(() => {}); toast("Tema: " + {claro: "claro", oscuro: "oscuro", auto: "automático"}[t]); };
-document.querySelectorAll(".pestanas button").forEach(b => b.onclick = () => {
-  document.querySelectorAll(".pestanas button").forEach(x => x.classList.toggle("on", x === b));
-  document.querySelectorAll(".cinta").forEach(c => c.hidden = c.id !== "cinta-" + b.dataset.cinta);
-});
-function sincronizarRapidos() {
-  const fb = filtros.bucket, fe = filtros.estado;
-  $("fBucket").value = fb && fb.size === 1 ? [...fb][0] : "";
-  $("fEstado").value = fe && fe.size === 1 ? [...fe][0] : "";
+function imprimir() { dibujarMas(VISTA.length); window.print(); }      // primero se dibuja completa
+function elegirColumnas() {
+  const pintar = () => $("colsL").innerHTML = ORDEN_SIMPLE.map(k => `<label><input type="checkbox" value="${k}" ${FIJAS.includes(k) ? "checked disabled" : (COLS_ELEGIDAS || RECOMENDADAS).includes(k) ? "checked" : ""}> ${esc(COL[k].s || COL[k].t)}</label>`).join("");
+  pintar();
+  $("colsL").onchange = () => { COLS_ELEGIDAS = [...$("colsL").querySelectorAll("input:checked")].map(x => x.value); guardarLS("columnas", COLS_ELEGIDAS); refrescar(); };
+  $("colsBase").onclick = () => { COLS_ELEGIDAS = null; guardarLS("columnas", null); pintar(); refrescar(); };
+  $("dColumnas").showModal();
 }
-$("fBucket").onchange = e => { e.target.value ? filtros.bucket = new Set([e.target.value]) : delete filtros.bucket; refrescar(); };
-$("fEstado").onchange = e => { e.target.value ? filtros.estado = new Set([e.target.value]) : delete filtros.estado; refrescar(); };
+
+// ================== qué reportes veo ==================
+function nuevoFiltro() { TOPE = TANDA; sel.r = 0; ancla = null; VISTA = []; refrescar(); R.scrollTop = 0; }
+function quitarFiltros() { filtros = {}; busqueda = ""; $("buscar").value = ""; nuevoFiltro(); }
+$("bSinFiltro").onclick = quitarFiltros;
+const CHIPS = {"Por revisar": "Por revisar", "Pendiente": "Pendientes", "En proceso": "En proceso", "Atendido": "Atendidos", "Cancelado": "Cancelados"};
+const RAPIDOS = [["fTipo", "tipo", "Todos los tipos", () => CFG.tipos], ["fArea", "area", "Todas las áreas", () => CFG.areas], ["fBucket", "bucket", "Todas las bandejas", () => CFG.buckets.map(b => b.nombre)]];
+function pintarFiltros() {
+  const n = {}; let total = 0;
+  for (const f of FILAS) if (pasa(f, "estado")) { n[f.estado] = (n[f.estado] || 0) + 1; total++; }
+  const act = filtros.estado, chip = (v, txt, c, on, cls) => `<button class="chip ${cls}" data-e="${esc(v)}" aria-pressed="${on}">${cls ? "<i></i>" : ""}${txt} <em>${c}</em></button>`;
+  $("chips").innerHTML = chip("", "Todos", total, !act, "") + CFG.estados.filter(e => e !== "Cancelado" || n[e] || act?.has(e)).map(e => chip(e, CHIPS[e], n[e] || 0, !!act?.has(e), CLASE_ESTADO[e])).join("");
+  for (const [id, k, todos, ops] of RAPIDOS) {
+    const s = filtros[k], v = s ? s.size === 1 ? [...s][0] : "*" : "";
+    $(id).innerHTML = `<option value="">${todos}</option>${v === "*" ? `<option value="*">${s.size} elegidos</option>` : ""}${ops().map(o => `<option>${esc(o)}</option>`).join("")}`;
+    $(id).value = v; $(id).classList.toggle("act", !!s);
+  }
+  $("bSinFiltro").hidden = !busqueda && !Object.keys(filtros).length;
+}
+$("chips").addEventListener("click", e => { const b = e.target.closest("[data-e]"); if (!b) return; const v = b.dataset.e; v && b.getAttribute("aria-pressed") !== "true" ? filtros.estado = new Set([v]) : delete filtros.estado; nuevoFiltro(); });
+RAPIDOS.forEach(([id, k]) => $(id).onchange = e => { if (e.target.value === "*") return; e.target.value ? filtros[k] = new Set([e.target.value]) : delete filtros[k]; nuevoFiltro(); });
 
 // ---------- descargar (el nombre del archivo lleva la fecha) ----------
-function descargar(fmt, tablaId, proyectoId) {
+function descargar(fmt, tablaId, proyectoId, periodo) {
   const q = new URLSearchParams();
-  const per = $("expPeriodo").value;
+  const per = periodo || $("expPeriodo").value;
   if (proyectoId) q.set("proyecto", proyectoId);
   else if (tablaId) q.set("tabla", tablaId);
   else if (per === "tabla" && esProyecto()) q.set("proyecto", TABLA.slice(1));
   else if (per === "tabla" && TABLA !== "todas") q.set("tabla", TABLA);
   else q.set("periodo", per === "tabla" ? "todo" : per);
-  if (!tablaId && !proyectoId && $("soloVisibles").checked) q.set("ids", VISTA.map(f => f.id).join(","));
+  if (!tablaId && !proyectoId && !periodo && per === "tabla" && $("soloVisibles").checked && VISTA.length) q.set("ids", VISTA.map(f => f.id).join(","));
   const a = document.createElement("a"); a.href = `/api/exportar/${fmt}?${q}`; a.download = ""; document.body.append(a); a.click(); a.remove();
   toast("Descargando…");
 }
-document.querySelectorAll("[data-exp]").forEach(b => b.onclick = () => descargar(b.dataset.exp));
+$("bDescargar").onclick = () => {
+  const total = FILAS.filter(enVista).length;
+  $("expPeriodo").value = "tabla"; $("expPeriodo").options[0].textContent = `Lo que estoy viendo: ${nombreVista()}`;
+  $("soloVisibles").checked = VISTA.length < total; $("soloTxt").textContent = `Solo ${VISTA.length === 1 ? "el que coincide" : `los ${VISTA.length} que coinciden`} con el filtro (de ${total})`;
+  $("soloFila").hidden = !VISTA.length || VISTA.length === total; $("dDescargar").showModal();
+};
+$("expPeriodo").onchange = () => $("soloFila").hidden = $("expPeriodo").value !== "tabla" || !VISTA.length || VISTA.length === FILAS.filter(enVista).length;
+document.querySelectorAll("[data-exp]").forEach(b => b.onclick = () => { descargar(b.dataset.exp); $("dDescargar").close(); });
 
 // ---------- abrir / arrastrar un archivo ----------
-$("bAbrir").onclick = () => $("archivo").click();
 $("archivo").onchange = e => { Importar.abrir(e.target.files[0]); e.target.value = ""; };
 Importar.iniciar({
   tablaActual: () => hojaParaNuevos() ? {id: TABLA, nombre: nombreTabla(TABLA)} : null,
@@ -946,43 +1167,53 @@ Importar.iniciar({
 let simOn = false;
 function pintarSim(s) {
   simOn = s.activo;
-  $("vivo").classList.toggle("on", simOn);
-  $("vivo").querySelector("span").textContent = simOn ? `Entrada automática: 1 mensaje cada ${s.intervalo} s` : "Entrada automática apagada";
-  $("bSim").classList.toggle("activo", simOn);
-  $("bSim").innerHTML = `<svg><use href="#i-${simOn ? "pausa" : "play"}"/></svg><span>${simOn ? "Apagar" : "Encender"}<br>entrada</span>`;
+  $("vivo").hidden = !simOn;
+  $("vivo").querySelector("span").textContent = `Llegan mensajes de prueba cada ${s.intervalo} s`;
+  $("bSim").textContent = simOn ? "Apagar" : "Encender";
   $("simInt").value = String(s.intervalo);
 }
+$("vivo").onclick = () => $("dPruebas").showModal();
 $("bSim").onclick = async () => { try { pintarSim(await api("/api/simulador", {method: "POST", body: {activo: !simOn, intervalo: +$("simInt").value}})); } catch (e) { toast(e.message, true); } };
 $("simInt").onchange = async () => { if (simOn) pintarSim(await api("/api/simulador", {method: "POST", body: {activo: true, intervalo: +$("simInt").value}})); };
-$("bUno").onclick = async () => { try { const r = await api("/api/simulador/uno", {method: "POST"}); await cargar(); irA(r.id); } catch (e) { toast(e.message, true); } };
+$("bUno").onclick = async () => { try { const r = await api("/api/simulador/uno", {method: "POST"}); $("dPruebas").close(); await cargar(); irA(r.id); } catch (e) { toast(e.message, true); } };
 
 // ---------- red neuronal ----------
 let entrenando = false;
 function entrenandoUI(v) {
-  if (entrenando && !v) { toast("Red neuronal reentrenada."); if (!$("hoja-modelo").hidden) dibujarHoja("modelo"); }
+  if (entrenando && !v) { toast("La IA terminó de entrenarse."); if (!$("hoja-modelo").hidden) dibujarHoja("modelo"); }
+  if (entrenando !== v) listoUI(v ? "Entrenando la IA…" : "");
   entrenando = v;
   $("bEntrenar").disabled = v;
-  $("eListo").textContent = v ? "Reentrenando la red neuronal…" : "Listo";
 }
-$("bEntrenar").onclick = async () => { try { await api("/api/modelo/reentrenar", {method: "POST"}); entrenandoUI(true); toast("Reentrenando (menos de un minuto)…"); } catch (e) { toast(e.message, true); } };
-$("bVerModelo").onclick = () => irHoja("modelo");
-$("zoom").onchange = e => { document.documentElement.style.setProperty("--z", +e.target.value / 100); guardarLS("zoom", e.target.value); };
+$("bEntrenar").onclick = async () => { try { await api("/api/modelo/reentrenar", {method: "POST"}); entrenandoUI(true); toast("Entrenando la IA. Tarda menos de un minuto."); } catch (e) { toast(e.message, true); } };
+const TAMANOS = [85, 100, 115, 130, 150];
+function ponerTamano(z) {
+  const i = Math.max(0, TAMANOS.indexOf(z)); document.documentElement.style.setProperty("--z", TAMANOS[i] / 100);
+  $("zMenos").disabled = !i; $("zMas").disabled = i === TAMANOS.length - 1;
+  $("zMenos").onclick = () => cambiarTamano(TAMANOS[i - 1]); $("zMas").onclick = () => cambiarTamano(TAMANOS[i + 1]);
+}
+function cambiarTamano(z) { guardarLS("tamano", z); ponerTamano(z); }
 
 // ---------- nuevo reporte (con ayuda de la IA) ----------
-$("bNuevo").onclick = () => { $("fNuevo").reset(); $("nPrev").innerHTML = ""; $("dNuevo").showModal(); $("nTexto").focus(); };
-$("nProbar").onclick = async () => {
-  const t = $("nTexto").value.trim(); if (!t) return;
-  const c = await api("/api/clasificar", {method: "POST", body: {texto: t}});
-  $("nPrev").innerHTML = ["tipo", "area", "persona", "prioridad"].map(k =>
-    `<div><span>${{tipo:"Tipo",area:"Área",persona:"Persona",prioridad:"Prioridad"}[k]} · ${Math.round(c.detalle[k].confianza * 100)}%</span>${esc(c[k])}</div>`).join("");
-};
+const PREV_VACIA = "<p>Aquí verás lo que entendió la IA. Podrás corregirlo después.</p>";
+$("bNuevo").onclick = () => { $("fNuevo").reset(); $("nPrev").innerHTML = PREV_VACIA; $("dNuevo").showModal(); $("nTexto").focus(); };
+let tn;
+$("nTexto").addEventListener("input", () => {     // mientras se escribe, se ve lo que entiende la IA
+  clearTimeout(tn); tn = setTimeout(async () => {
+    const t = $("nTexto").value.trim(); if (t.length < 4) return $("nPrev").innerHTML = PREV_VACIA;
+    const c = await api("/api/clasificar", {method: "POST", body: {texto: t}}).catch(() => null);
+    if (!c || t !== $("nTexto").value.trim()) return;
+    $("nPrev").innerHTML = [["tipo", "Tipo"], ["area", "Área"], ["persona", "Quién reportó"], ["prioridad", "Prioridad"]].map(([k, n]) =>
+      `<div class="${c.detalle[k].confianza < CFG.umbral ? "duda" : ""}"><span>${n}</span>${esc(c[k])}</div>`).join("");
+  }, 350);
+});
 $("fNuevo").addEventListener("submit", async e => {
   if (e.submitter?.value !== "ok") return;
   e.preventDefault();
   try {
     const r = await api("/api/ingresar", {method: "POST", body: {texto: $("nTexto").value, canal: $("nCanal").value, remitente: $("nRem").value, tabla_id: hojaParaNuevos()}});
     $("dNuevo").close(); await cargar(); irA(r.id);
-    toast(`Registrado como «${r.tipo}» en ${BK[r.bucket]}.`);
+    toast(`Reporte ${r.id} guardado como «${r.tipo}».`);
   } catch (err) { toast(err.message, true); }
 });
 function irA(id) {
@@ -990,15 +1221,18 @@ function irA(id) {
   const f = FILAS.find(x => x.id === id);
   if (f && !enVista(f)) irTabla(f.tabla_id);
   let i = VISTA.findIndex(x => x.id === id);
-  if (i < 0) { filtros = {}; busqueda = ""; $("buscar").value = ""; sincronizarRapidos(); refrescar(); i = VISTA.findIndex(x => x.id === id); }
-  if (i >= 0) { ancla = null; sel = {r: i, c: 5}; pintarSel(); ver(); R.focus(); }
+  if (i < 0) { quitarFiltros(); i = VISTA.findIndex(x => x.id === id); }
+  if (i >= 0) { ancla = null; sel = {r: i, c: iCol("mensaje")}; pintarSel(); ver(); R.focus(); if (angosta.matches) verFicha(true); }
 }
 
 // ================== vistas: buckets, resumen, modelo ==================
-function irHoja(h) {
-  document.querySelectorAll("#vistas button").forEach(b => b.classList.toggle("activo", b.dataset.hoja === h));
+function irHoja(h, foco = true) {
+  VISTA_ACT = h;
+  document.querySelectorAll("#vistas button").forEach(b => { b.classList.toggle("activo", b.dataset.hoja === h); b.setAttribute("aria-pressed", b.dataset.hoja === h); });
   document.querySelectorAll(".hoja").forEach(x => x.hidden = x.id !== "hoja-" + h);
-  if (h !== "reportes") dibujarHoja(h); else R.focus();
+  $("filtros").hidden = h !== "reportes"; $("barraExcel").hidden = !EXCEL || h !== "reportes";
+  verFicha(FICHA && !EXCEL && !angosta.matches);
+  if (h !== "reportes") dibujarHoja(h); else if (foco) R.focus();
 }
 document.querySelectorAll("#vistas button").forEach(b => b.onclick = () => irHoja(b.dataset.hoja));
 const PRI = {Alta: 0, Media: 1, Baja: 2};
@@ -1007,8 +1241,8 @@ function dibujarHoja(h) {
   const alcance = TABLA === "todas" ? "todas las hojas" : esProyecto() ? `el proyecto «${proyectoActual()?.nombre}»` : `la hoja «${nombreTabla(TABLA)}»`;
   if (h === "buckets") {
     const abiertos = base.filter(f => !["Atendido", "Cancelado"].includes(f.estado));
-    $("hoja-buckets").innerHTML = `<div class="pag"><h2>Buckets de trabajo</h2>
-      <p class="sub">Reportes abiertos de ${esc(alcance)}, por bandeja. Haz clic en una tarjeta para verla en la tabla.</p>
+    $("hoja-buckets").innerHTML = `<div class="pag"><h2>Bandejas de trabajo</h2>
+      <p class="sub">Lo que falta atender ${esc(("de " + alcance).replace("de el ", "del "))}, separado por quién lo resuelve. Haz clic en una tarjeta para abrirla.</p>
       <div class="kan">${CFG.buckets.map(b => {
         const fs = abiertos.filter(f => f.bucket === b.id).sort((x, y) => PRI[x.prioridad] - PRI[y.prioridad] || y.id - x.id);
         return `<section class="col" style="--c:${COLOR_BK[b.id]}"><header><span>${fs.length}</span><b>${esc(b.nombre)}</b><p>${esc(b.descripcion)}</p></header>
@@ -1026,16 +1260,16 @@ function dibujarHoja(h) {
           return `<tr><td>${esc(BK[a] || a)}</td>${cs.map(x => `<td class="cal" style="--a:${(x / max * .45).toFixed(2)}">${x || ""}</td>`).join("")}<td>${cs.reduce((p, q) => p + q, 0)}</td></tr>`; }).join("")}
         <tr><td>Total</td>${colV.map(b => `<td>${cuenta(colK, b)}</td>`).join("")}<td>${n}</td></tr></table></div>`;
     };
-    $("hoja-resumen").innerHTML = `<div class="pag"><h2>Resumen</h2><p class="sub">Tablas dinámicas de ${esc(alcance)}.</p>
+    $("hoja-resumen").innerHTML = `<div class="pag"><h2>Resumen</h2><p class="sub">Cuántos reportes hay en ${esc(alcance)}. El color es más fuerte donde hay más.</p>
       <div class="kpis"><div><b>${n}</b><span>reportes</span></div>
       <div><b>${base.filter(f => !["Atendido", "Cancelado"].includes(f.estado)).length}</b><span>abiertos</span></div>
-      <div style="border-left-color:#e07b39"><b>${cuenta("estado", "Por revisar")}</b><span>por revisar</span></div>
-      <div style="border-left-color:#c00000"><b>${base.filter(f => f.prioridad === "Alta" && !["Atendido", "Cancelado"].includes(f.estado)).length}</b><span>urgentes abiertos</span></div>
-      <div><b>${n ? Math.round(base.reduce((a, f) => a + (f.confianza || 0), 0) / n * 100) : 0}%</b><span>confianza media de la IA</span></div></div>
-      <div class="dosc"><div><h3>Tipo de reporte × Estado</h3>${pivote("tipo", CFG.tipos, "estado", CFG.estados, "Tipo")}</div>
-      <div><h3>Área × Bucket</h3>${pivote("area", CFG.areas, "bucket", CFG.buckets.map(b => b.id), "Área")}</div>
-      <div><h3>Persona × Prioridad</h3>${pivote("persona", CFG.personas, "prioridad", CFG.prioridades, "Persona")}</div>
-      <div><h3>Canal × Estado</h3>${pivote("canal", CFG.canales.filter(c => cuenta("canal", c)), "estado", CFG.estados, "Canal")}</div></div></div>`;
+      <div><b>${cuenta("estado", "Por revisar")}</b><span>por revisar</span></div>
+      <div><b>${base.filter(f => f.prioridad === "Alta" && !["Atendido", "Cancelado"].includes(f.estado)).length}</b><span>urgentes abiertos</span></div>
+      <div><b>${n ? Math.round(base.reduce((a, f) => a + (f.confianza || 0), 0) / n * 100) : 0}%</b><span>seguridad promedio de la IA</span></div></div>
+      <div class="dosc"><div><h3>¿De qué son y cómo van?</h3>${pivote("tipo", CFG.tipos, "estado", CFG.estados, "Tipo")}</div>
+      <div><h3>¿Dónde pasan y a quién le tocan?</h3>${pivote("area", CFG.areas, "bucket", CFG.buckets.map(b => b.id), "Área")}</div>
+      <div><h3>¿Quién reporta y qué tan urgente es?</h3>${pivote("persona", CFG.personas, "prioridad", CFG.prioridades, "Persona")}</div>
+      <div><h3>¿Por dónde llegan?</h3>${pivote("canal", CFG.canales.filter(c => cuenta("canal", c)), "estado", CFG.estados, "Canal")}</div></div></div>`;
   }
   if (h === "modelo") dibujarModelo();
 }
@@ -1044,22 +1278,22 @@ async function dibujarModelo() {
   const NOM = {tipo: "Tipo", area: "Área", persona: "Persona", prioridad: "Prioridad"};
   const barras = o => Object.entries(NOM).filter(([k]) => k in o).map(([k, t]) =>
     `<div class="met"><span>${t}</span><div class="t"><i style="width:${o[k] * 100}%"></i></div><em>${Math.round(o[k] * 100)}%</em></div>`).join("");
-  $("hoja-modelo").innerHTML = `<div class="pag"><h2>Red neuronal</h2>
-    <p class="sub">Entrenada el ${esc(x.entrenado || "—")} con ${x.ejemplos_sinteticos || 0} mensajes sintéticos y ${x.correcciones_humanas || 0} correcciones del equipo, en ${x.segundos || "?"} s.</p>
-    <div class="caja"><h3>Cómo está armada</h3><div class="arq">
+  $("hoja-modelo").innerHTML = `<div class="pag"><h2>Cómo clasifica la IA</h2>
+    <p class="sub">Una red neuronal lee cada mensaje y decide el tipo, el área, la persona y la prioridad. Se entrenó el ${esc(x.entrenado || "—")} con ${x.ejemplos_sinteticos || 0} mensajes sintéticos y ${x.correcciones_humanas || 0} correcciones del equipo, en ${x.segundos || "?"} s.</p>
+    <details class="caja"><summary><b>Detalles técnicos</b></summary><div class="arq" style="margin-top:10px">
       <span>Mensaje</span><svg><use href="#i-flecha"/></svg><span>Normalizar (minúsculas, sin acentos)</span><svg><use href="#i-flecha"/></svg>
       <span>TF-IDF de caracteres 2-5 + palabras 1-2</span><svg><use href="#i-flecha"/></svg><span>Perceptrón multicapa: 64 neuronas ReLU</span>
       <svg><use href="#i-flecha"/></svg><span>Softmax por campo: tipo, área, persona, prioridad</span><svg><use href="#i-flecha"/></svg>
-      <span>Confianza &lt; ${Math.round(CFG.umbral * 100)}% → revisión manual</span></div></div>
+      <span>Confianza &lt; ${Math.round(CFG.umbral * 100)}% → revisión manual</span></div></details>
     <div class="dosc">
-      <div class="caja"><h3>Exactitud en datos sintéticos de prueba (15% apartado)</h3>${barras(ps)}</div>
-      <div class="caja"><h3>Exactitud en ${pe.n || 0} mensajes escritos a mano (nunca vistos)</h3>${barras(pe)}
+      <div class="caja"><h3>Aciertos con mensajes de ejemplo que se apartaron</h3>${barras(ps)}</div>
+      <div class="caja"><h3>Aciertos con ${pe.n || 0} mensajes escritos a mano</h3>${barras(pe)}
         ${(pe.fallos || []).length ? `<ul class="fallos">${pe.fallos.map(f => `<li><b>${esc(NOM[f.campo])}</b>: dijo «${esc(f.predicho)}», era «${esc(f.esperado)}» — <small>${esc(f.mensaje)}</small></li>`).join("")}</ul>` : ""}</div>
     </div>
-    <div class="caja"><h3>Aprendizaje del equipo</h3>
-      <p>${m.correcciones.total} correcciones guardadas, ${m.correcciones.nuevas} todavía no usadas. Cada corrección en la tabla queda como ejemplo; al reentrenar pesa como 8 ejemplos sintéticos.</p>
-      <button class="btn" id="mEntrenar" ${m.entrenando ? "disabled" : ""}>${m.entrenando ? "Reentrenando…" : "Reentrenar ahora"}</button></div>
-    <div class="caja"><h3>Probar la red</h3><div class="probar"><input id="mTxt" placeholder="Escribe un mensaje, p. ej.: andrea dice q no hay agua en la plaza norte" aria-label="Mensaje de prueba"><button id="mBtn">Clasificar</button></div><div id="mRes"></div></div>
+    <div class="caja"><h3>Lo que aprende del equipo</h3>
+      <p>${m.correcciones.total} correcciones guardadas, ${m.correcciones.nuevas} todavía no usadas. Cada corrección que hacen queda como ejemplo para el siguiente entrenamiento.</p>
+      <button class="btn" id="mEntrenar" ${m.entrenando ? "disabled" : ""}>${m.entrenando ? "Entrenando…" : "Entrenar ahora"}</button></div>
+    <div class="caja"><h3>Haz la prueba</h3><div class="probar"><input id="mTxt" placeholder="Escribe un mensaje, p. ej.: ana dice q no hay agua en la entrada" aria-label="Mensaje de prueba"><button id="mBtn">Clasificar</button></div><div id="mRes"></div></div>
   </div>`;
   $("mEntrenar").onclick = () => $("bEntrenar").click();
   const probar = async () => {
@@ -1077,18 +1311,17 @@ async function dibujarModelo() {
 (async () => {
   CFG = await api("/api/config");
   CFG.buckets.forEach(b => { BK[b.id] = b.nombre; BK_ID[b.nombre] = b.id; });
-  $("fBucket").innerHTML += CFG.buckets.map(b => `<option>${esc(b.nombre)}</option>`).join("");
-  $("fEstado").innerHTML += CFG.estados.map(e => `<option>${esc(e)}</option>`).join("");
   $("nCanal").innerHTML = CFG.canales.map(c => `<option${c === "WhatsApp" ? " selected" : ""}>${esc(c)}</option>`).join("");
-  const z = leerLS("zoom", "100"); $("zoom").value = z; document.documentElement.style.setProperty("--z", +z / 100);
+  ponerTamano(leerLS("tamano", 100));
   [TABLAS, PROYECTOS] = await Promise.all([api("/api/tablas"), api("/api/proyectos")]);
   const q = new URLSearchParams(location.search), pedida = +q.get("tabla"), pedidoP = +q.get("proyecto");
   const guardada = leerLS("tabla", null);
   TABLA = PROYECTOS.some(x => x.id === pedidoP) ? "p" + pedidoP : TABLAS.some(t => t.id === pedida) ? pedida
     : TABLAS.some(t => t.id === guardada) || guardada === "todas" || PROYECTOS.some(x => "p" + x.id === guardada) ? guardada : tablaDeHoy();
+  armarColumnas(); sel.c = iCol("mensaje");
+  $("app").classList.toggle("con-ficha", FICHA && !EXCEL && !angosta.matches); $("bFicha").setAttribute("aria-pressed", FICHA && !EXCEL);
   await cargar();
   R.focus();
-  if (leerLS("consejo", true)) setTimeout(() => toast("Consejo: pulsa F1 para ver los atajos de teclado (como en Excel)."), 900);
   sondeo();
 })().catch(e => toast("No se pudo conectar con el servidor: " + e.message, true));
 }

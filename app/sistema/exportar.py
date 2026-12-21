@@ -12,7 +12,7 @@ from .catalogos import NOMBRE_BUCKET
 COLS = [("id", "ID", 6), ("fecha", "Fecha/hora", 18), ("canal", "Canal", 12),
         ("remitente", "Remitente", 20), ("mensaje", "Mensaje original", 50),
         ("tipo", "Tipo de reporte", 17), ("area", "Área", 17), ("persona", "Persona", 15),
-        ("prioridad", "Prioridad", 10), ("bucket", "Bucket", 16), ("confianza", "Confianza IA", 12),
+        ("prioridad", "Prioridad", 10), ("bucket", "Bandeja", 16), ("confianza", "Confianza IA", 12),
         ("revisar", "Revisar", 9), ("estado", "Estado", 12)]
 FORMATOS = {
     "csv": ("text/csv; charset=utf-8", "csv"),
@@ -109,7 +109,7 @@ def a_docx(rs, ctx=None) -> bytes:
     doc.add_paragraph(f"Generado el {datetime.now().strftime('%d/%m/%Y %H:%M')} · "
                       f"{s['total']} reportes · {s['pendientes']} pendientes · "
                       f"{s['por_revisar']} por revisar · {s['alta']} con prioridad alta")
-    doc.add_paragraph("Por bucket: " + ", ".join(f"{k}: {v}" for k, v in s["bucket"].most_common()))
+    doc.add_paragraph("Por bandeja: " + ", ".join(f"{k}: {v}" for k, v in s["bucket"].most_common()))
 
     cols = [c for c in COLS if c[0] not in ("remitente", "confianza")]
     t = doc.add_table(rows=1, cols=len(cols))
@@ -156,7 +156,7 @@ def a_pdf(rs, ctx=None) -> bytes:
             Paragraph(f"Generado el {datetime.now().strftime('%d/%m/%Y %H:%M')} · {s['total']} reportes · "
                       f"{s['pendientes']} pendientes · {s['por_revisar']} por revisar · "
                       f"{s['alta']} con prioridad alta", ss["Normal"]),
-            Paragraph("Por bucket: " + ", ".join(f"{k}: {v}" for k, v in s["bucket"].most_common()),
+            Paragraph("Por bandeja: " + ", ".join(f"{k}: {v}" for k, v in s["bucket"].most_common()),
                       ss["Normal"]),
             Spacer(1, 10)]
     cols = [c for c in COLS if c[0] not in ("remitente",)]

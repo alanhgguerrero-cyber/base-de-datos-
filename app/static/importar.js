@@ -60,17 +60,17 @@
     catch (e) { mostrarError(e.message); return; }
     const actual = opciones.tablaActual();
     const ops = [];
-    if (v.tabla_existente) ops.push(["continuar", v.tabla_existente.id, `Continuar con la tabla «${v.tabla_existente.nombre}»`, "Actualiza las filas que cambiaste en el archivo y agrega las nuevas a esa tabla."]);
-    if (actual && (!v.tabla_existente || actual.id !== v.tabla_existente.id)) ops.push(["continuar", actual.id, `Agregar a la tabla abierta «${actual.nombre}»`, v.existentes ? "Las filas que ya existían se actualizan donde están; las nuevas van a esta tabla." : "Todas las filas entran como reportes nuevos en esta tabla."]);
-    ops.push(["nueva", "", "Crear una tabla nueva", "Todas las filas entran como reportes nuevos, en una tabla aparte."]);
+    if (v.tabla_existente) ops.push(["continuar", v.tabla_existente.id, `Continuar con la hoja «${v.tabla_existente.nombre}»`, "Actualiza lo que cambiaste en el archivo y agrega lo nuevo a esa hoja."]);
+    if (actual && (!v.tabla_existente || actual.id !== v.tabla_existente.id)) ops.push(["continuar", actual.id, `Agregar a la hoja abierta «${actual.nombre}»`, v.existentes ? "Los reportes que ya existían se actualizan donde están; los nuevos van a esta hoja." : "Todo entra como reportes nuevos en esta hoja."]);
+    ops.push(["nueva", "", "Crear una hoja nueva", "Todo entra como reportes nuevos, en una hoja aparte."]);
     d.innerHTML = `<form class="c" method="dialog">
       <h2>Continuar con un archivo</h2>
       <p class="mut">«${esc(v.archivo)}» · hoja «${esc(v.hoja)}»</p>
       <div class="chips" title="Columnas que reconocí">${v.columnas.map(c => `<span>${esc(c)}</span>`).join("")}</div>
-      <div class="cifras"><div><b>${v.filas}</b>filas con mensaje</div><div><b>${v.existentes}</b>ya están en el sistema</div><div><b>${v.nuevas}</b>son nuevas</div></div>
+      <div class="cifras"><div><b>${v.filas}</b>reportes en el archivo</div><div><b>${v.existentes}</b>ya están en el sistema</div><div><b>${v.nuevas}</b>son nuevas</div></div>
       ${v.fuera_de_catalogo.length ? `<div class="aviso"><details><summary>${v.fuera_de_catalogo.length} valores no están en las listas; la IA los decidirá.</summary><ul>${v.fuera_de_catalogo.map(x => `<li>${esc(x)}</li>`).join("")}</ul></details></div>` : ""}
       ${ops.map(([modo, tid, t, ayuda], i) => `<label class="op"><input type="radio" name="op" value="${i}" ${i === 0 ? "checked" : ""}>
-        <span><b>${esc(t)}</b><span class="mut">${esc(ayuda)}</span>${modo === "nueva" ? `<input type="text" id="impNombre" value="${esc(v.nombre_sugerido + " (importada)")}" aria-label="Nombre de la tabla nueva">` : ""}</span></label>`).join("")}
+        <span><b>${esc(t)}</b><span class="mut">${esc(ayuda)}</span>${modo === "nueva" ? `<input type="text" id="impNombre" value="${esc(v.nombre_sugerido + " (importada)")}" aria-label="Nombre de la hoja nueva">` : ""}</span></label>`).join("")}
       <div class="pie"><button value="cancel" formnovalidate>Cancelar</button><button class="p" id="impOk" value="ok">Importar</button></div></form>`;
     d.querySelector("form").addEventListener("submit", async e => {
       if (e.submitter?.value !== "ok") return;
@@ -80,9 +80,9 @@
       try {
         const res = await subir(archivo, {nombre: archivo.name, modo, ...(tid ? {tabla_id: tid} : {}), nombre_tabla: d.querySelector("#impNombre")?.value || ""});
         d.innerHTML = `<form class="c" method="dialog"><h2>Listo</h2>
-          <p>En la tabla <b>«${esc(res.tabla.nombre)}»</b>: ${res.agregados} ${res.agregados === 1 ? "fila agregada" : "filas agregadas"}, ${res.actualizados} ${res.actualizados === 1 ? "actualizada" : "actualizadas"} y ${res.sin_cambios} sin cambios.</p>
+          <p>En la hoja <b>«${esc(res.tabla.nombre)}»</b>: ${res.agregados} ${res.agregados === 1 ? "reporte agregado" : "reportes agregados"}, ${res.actualizados} ${res.actualizados === 1 ? "actualizado" : "actualizados"} y ${res.sin_cambios} sin cambios.</p>
           ${res.errores.length ? `<div class="aviso"><details open><summary>${res.errores.length} no se pudieron aplicar</summary><ul>${res.errores.slice(0, 15).map(x => `<li>Fila ${x.fila}: ${esc(x.error)}</li>`).join("")}</ul></details></div>` : ""}
-          <div class="pie"><button class="p" value="ok">Ver la tabla</button></div></form>`;
+          <div class="pie"><button class="p" value="ok">Ver la hoja</button></div></form>`;
         d.addEventListener("close", () => opciones.alTerminar(res), {once: true});
       } catch (err) { mostrarError(err.message); }
     });
@@ -90,7 +90,7 @@
 
   function mostrarError(msg) {
     d.innerHTML = `<form class="c" method="dialog"><h2>No se pudo abrir el archivo</h2><div class="error">${esc(msg)}</div>
-      <p class="mut">Sirven los Excel que descarga este sistema y cualquier tabla con una columna «Mensaje».</p><div class="pie"><button class="p">Entendido</button></div></form>`;
+      <p class="mut">Sirven los Excel que descarga este sistema y cualquier Excel con una columna «Mensaje».</p><div class="pie"><button class="p">Entendido</button></div></form>`;
     if (!d.open) d.showModal();
   }
 
@@ -102,7 +102,7 @@
     e.preventDefault(); profundidad++;
     if (!zona) {
       zona = document.createElement("div"); zona.className = "imp-zona";
-      zona.innerHTML = `<div><i>⇪</i>Suelta tu Excel o CSV aquí<small>para continuar con esa tabla</small></div>`;
+      zona.innerHTML = `<div><i>⇪</i>Suelta tu Excel o CSV aquí<small>para continuar con esos reportes</small></div>`;
       document.body.append(zona);
     }
   });

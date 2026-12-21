@@ -10,7 +10,7 @@ Un sistema web donde cada reporte que llega por correo, WhatsApp, radio o formul
 - **Hoja de cálculo** (`/hoja`), para quien prefiera trabajar como en Excel: celdas, filtros, atajos de teclado (también con tema oscuro).
 
 ```
-Mensaje ──► Red neuronal ──► Bucket ──► Autómata (estado) ──► SQLite ──► Pantalla sencilla / Hoja
+Mensaje ──► Red neuronal ──► Bandeja ──► Autómata (estado) ──► SQLite ──► Pantalla sencilla / Hoja
 (correo, WhatsApp,  (tipo, área,     (Urgente,    (Por revisar → Pendiente        (se actualizan solas)
  radio, formulario)  persona,         Logística…)  → En proceso → Atendido)
                      prioridad)                                    │
@@ -107,11 +107,11 @@ En la pantalla sencilla: **Descargar Excel**, eliges el periodo (hoy, ayer, 7 d�
 
 | Hoja | Contenido |
 |---|---|
-| **Resumen** | 8 indicadores, un resumen escrito en palabras, tablas por tipo, área, persona, bucket, prioridad, canal, estado y día, y 4 gráficas. Las cifras son **fórmulas** sobre la hoja Reportes: si corriges algo en Excel, se recalculan. |
+| **Resumen** | 8 indicadores, un resumen escrito en palabras, tablas por tipo, área, persona, bandeja, prioridad, canal, estado y día, y 4 gráficas. Las cifras son **fórmulas** sobre la hoja Reportes: si corriges algo en Excel, se recalculan. |
 | **Reportes** | Todos los reportes con 21 columnas, incluidos el inicio de atención, la hora en que se atendió, los minutos para resolver, el tiempo objetivo y si fue a tiempo. Tiene filtros y colores. |
 | **Pendientes** | Lo que falta, ordenado por urgencia, listo para imprimir en horizontal. |
 | **Historial** | Cada cambio de estado: cuándo, de qué a qué y quién. |
-| **Reglas** | Buckets, tiempos objetivo, estados y significado de los colores. |
+| **Reglas** | Bandejas, tiempos objetivo, estados y significado de los colores. |
 | **Acerca de la IA** | Cómo se clasificó y qué tan exacta es la red. |
 
 **¿Por qué el Excel no lo hace una red neuronal?**
@@ -127,7 +127,7 @@ En la pantalla sencilla: **Descargar Excel**, eliges el periodo (hoy, ayer, 7 d�
 | Datos sintéticos | `sistema/sintetico.py` | Genera 8,000 mensajes etiquetados con abreviaturas ("expla central", "P1"), apodos (Chayo, Mari, Les), saludos, firmas, sin acentos y con errores de dedo. No usa datos de personas reales. |
 | Red neuronal | `sistema/modelo.py` | TF-IDF de n-gramas de caracteres (aguanta errores de dedo) más TF-IDF de palabras, luego un **perceptrón multicapa** (64 neuronas ReLU) y un softmax. Una red por campo. |
 | Autómata | `sistema/automata.py` | Máquina de estados finitos del ciclo de vida. Solo pasan las transiciones permitidas y cada cambio queda en el historial. |
-| Buckets | `sistema/catalogos.py` | Reglas de enrutamiento: Urgente, Revisión manual, Logística, Eventos, Instalaciones, Objetos perdidos. |
+| Bandejas | `sistema/catalogos.py` | Reglas de enrutamiento: Urgente, Revisión manual, Logística, Eventos, Instalaciones, Objetos perdidos. |
 | Motor | `sistema/servicio.py` | Une todo y guarda las correcciones humanas. Incluye el simulador de entrada automática. |
 | Piloto automático | `sistema/piloto.py` | Respaldos, informe diario, aprendizaje con control de calidad y vigilancia de tiempos. |
 | Analítica | `sistema/analitica.py` | Tiempos de atención, vencimientos, periodos y el resumen escrito. |
@@ -165,25 +165,44 @@ Si alguien intenta saltarse un paso (por ejemplo, de "Por revisar" directo a "At
 
 Cuando alguien corrige el tipo, el área, la persona o la prioridad, o confirma una clasificación, la corrección se guarda. El piloto automático reentrena solo al juntar 15 correcciones; también se puede forzar en la hoja con **IA → Reentrenar red**. Cada corrección cuenta como 8 ejemplos, y la red nueva solo se usa si es igual o más exacta que la anterior.
 
-## La hoja de cálculo (`/hoja`)
+## La lista completa (`/hoja`)
 
-Funciona como Excel. Pulsa **F1** (o el botón **?**) para ver todos los atajos, con un buscador.
+Muestra todos los reportes en una sola pantalla. No hace falta saber Excel: lo que se quiere hacer tiene un botón con su nombre, y cada cambio se guarda solo.
 
-### Todo se puede editar
+### Cómo está organizada
+
+| Parte | Para qué sirve |
+|---|---|
+| **Arriba, primera línea** | Dice qué hoja está abierta y quién la puede cambiar. El nombre de la hoja es un botón con sus opciones: cambiar nombre, descargar, juntar. También están *Deshacer*, *Descargar*, *Más* y *Ayuda*. |
+| **Arriba, segunda línea** | *Nuevo reporte*, el buscador (acepta varias palabras, con o sin acentos) y tres formas de ver lo mismo: *Lista*, *Bandejas* y *Resumen*. |
+| **Botones de colores** | Muestran un estado a la vez y cuántos hay: por revisar, pendientes, en proceso, atendidos. Al lado se filtra por tipo, área o bandeja. |
+| **Lista** | Solo los datos esenciales. Un clic en un título ordena o filtra. *Más → Elegir columnas* agrega o quita datos. |
+| **Detalle (derecha)** | Al hacer clic en un reporte se ven sus datos, se corrigen y se elige qué sigue: *Empezar a atender*, *Marcar como atendido*… En el celular sube desde abajo. |
+| **Abajo** | En qué hoja se está: *Todos*, *Hoy*, *Mis hojas*, *Otros días*, *Del equipo*, *Proyectos* y *Crear*. Son siempre los mismos botones, aunque haya cientos de hojas; los que agrupan varias abren una lista con buscador. A la derecha, **A−** y **A+** cambian el tamaño del texto. |
+
+- **Cambiar varios reportes a la vez:** marca sus casillas y elige el cambio en el detalle.
+- **Si algo sale mal:** el aviso que aparece después de cada cambio trae un botón *Deshacer*.
+- **Ayuda** (o **F1**): lista de tareas comunes, cada una con un botón *Mostrar* que señala dónde se hace.
+
+### Modo Excel
+
+Para quien prefiere trabajar como en Excel: **Más → Modo Excel**. Muestra letras y números, la barra de contenido y todas las columnas. La elección se recuerda en ese navegador.
 
 | Columna | Cómo se edita |
 |---|---|
 | Fecha/hora | Se escribe, p. ej. `21/12/2026 14:30`. **Ctrl+;** pone la fecha de hoy. |
-| Canal, Tipo, Área, Persona, Prioridad, Bucket, Revisar | Lista de opciones: **Alt+↓**, o empezar a escribir para filtrarla. |
+| Canal, Tipo, Área, Persona, Prioridad, Bandeja, Revisar | Lista de opciones: **Alt+↓**, o empezar a escribir para filtrarla. |
 | Estado | Se puede elegir cualquier estado alcanzable. El autómata registra cada paso intermedio (p. ej. *Pendiente → En proceso → Atendido*). |
 | Mensaje, Remitente | Texto libre. |
-| Tabla | Mueve el reporte a otra tabla (también con clic derecho → *Mover a la tabla…*). |
+| Hoja | Mueve el reporte a otra hoja (también con clic derecho). |
 | ID y Confianza IA | Los pone el sistema; no se cambian. |
 
-- **Fila nueva:** la última fila, marcada con `*`. Escribe el mensaje y pulsa Enter: se crea el reporte, y la IA llena lo que no hayas puesto.
-- **Pegar desde Excel:** copia varias filas en Excel y pégalas (**Ctrl+V**) sobre la fila `*`. Se crean todos esos reportes de una vez.
+- **Fila nueva:** la última, marcada con `+`. Escribe el mensaje y pulsa Enter; la IA llena lo que no hayas puesto.
+- **Pegar desde Excel:** copia varias filas en Excel y pégalas (**Ctrl+V**) sobre la fila `+`. Se crean todos esos reportes de una vez. Las columnas se pegan en el orden que se ve en pantalla.
 
 ### Atajos principales (iguales a Excel)
+
+Funcionan en los dos modos, y la lista completa está en *Ayuda*.
 
 | Para… | Atajo |
 |---|---|
@@ -191,37 +210,37 @@ Funciona como Excel. Pulsa **F1** (o el botón **?**) para ver todos los atajos,
 | Deshacer, rehacer | **Ctrl+Z**, **Ctrl+Y** |
 | Llenar hacia abajo | **Ctrl+D** |
 | Mismo valor en varias celdas | Selecciónalas, escribe y pulsa **Ctrl+Enter** |
-| Borrar el contenido | **Supr** |
-| Seleccionar columna, fila, todo | **Ctrl+Espacio**, **Shift+Espacio**, **Ctrl+A** |
 | Moverse | Flechas, **Tab**, **Enter**, **Ctrl+flecha**, **Ctrl+Inicio/Fin**, **Re Pág/Av Pág** |
 | Buscar, reemplazar | **Ctrl+F**, **Ctrl+H** |
-| Filtros | **Ctrl+Shift+L**, o la flecha ▾ de cada encabezado |
-| Fila nueva, eliminar filas | **Ctrl + +**, **Ctrl + −** |
-| Tabla nueva | **Shift+F11** |
-| Cambiar de tabla | **Ctrl+Re Pág / Ctrl+Av Pág** |
+| Reporte nuevo al final, eliminar | **Ctrl + +**, **Ctrl + −** |
+| Hoja nueva, cambiar de hoja | **Shift+F11**, **Ctrl+Re Pág / Ctrl+Av Pág** |
 | Abrir un Excel, imprimir | **Ctrl+O**, **Ctrl+P** |
-| Guardar | **Ctrl+S**: no hace falta, todo se guarda solo |
-| Menú de la celda | Clic derecho o **Shift+F10** |
-| Ajustar el ancho de una columna | Doble clic en el borde de la letra |
 
 ### Hojas de cada cuenta y proyectos
 
-Como en un libro de Excel, cada hoja tiene su pestaña abajo, agrupada así:
-
-| Grupo | Qué es | Quién la cambia |
+| Grupo (abajo) | Qué es | Quién la cambia |
 |---|---|---|
-| **Mis hojas** | Tus hojas independientes. «Hoja de Alan» se crea sola; con **+** o **Shift+F11** haces más (p. ej. «Turno noche»). Lo que registras a mano y los Excel que subes como hoja nueva quedan aquí. | Tú y los administradores |
-| **Entrada del área** | Una hoja compartida por día. Aquí llega todo lo automático: correo, WhatsApp, Make.com y la entrada sintética. | Todo el equipo |
-| **Del equipo** | Las hojas de los demás, con las iniciales de su dueño y un candado. | Solo su dueño y los administradores; tú las ves, copias y descargas |
-| **Proyectos** | Varias hojas juntas en una sola tabla. | Quien lo creó y los administradores; cada fila sigue las reglas de su hoja |
+| **Mis hojas** | Tus hojas independientes. La primera se crea sola con tu nombre; con *Crear* haces más (p. ej. «Turno noche»). Lo que registras a mano y los Excel que subes como hoja nueva quedan aquí. | Tú y los administradores |
+| **Hoy** y **Otros días** | La Entrada del área: una hoja compartida por día. Aquí llega todo lo automático: correo, WhatsApp y Make.com. | Todo el equipo |
+| **Del equipo** | Las hojas de los demás. | Solo su dueño y los administradores; tú las ves, copias y descargas |
+| **Proyectos** | Varias hojas juntas en una sola lista. | Quien lo creó y los administradores; cada fila sigue las reglas de su hoja |
 
-- **Todos ven todo:** las filas que no puedes cambiar se ven en gris, y el sistema avisa si intentas editarlas. Las reglas también se aplican en el servidor, no solo en la pantalla.
-- **Para quedarte un reporte de la Entrada,** cambia su columna **Hoja** a una tuya, o usa clic derecho → *Mover a la hoja…*.
-- **Juntar hojas en un proyecto:** pestaña **Vista → Juntar hojas**, el **+** → *Proyecto nuevo*, o clic derecho en una hoja → *Agregar a un proyecto*.
+- **Todos ven todo:** lo que no puedes cambiar se ve en gris, y el sistema avisa si lo intentas. Las reglas también se aplican en el servidor, no solo en la pantalla.
+- **Para quedarte un reporte de la Entrada,** cambia *Guardado en la hoja* en su detalle.
+- **Juntar hojas en un proyecto:** *Crear → Un proyecto*, o el nombre de la hoja → *Juntar con otras hojas*.
   - Las hojas no se copian ni se mueven: el proyecto solo las muestra juntas.
   - Borrar un proyecto no borra sus hojas.
 - **Descargar un proyecto** da un solo Excel (`Proyecto_Cierre-de-ano_2026-12-21.xlsx`) con la columna **Hoja** y, en el Resumen, la tabla «Reportes por hoja».
-- **Bases anteriores:** las tablas de días anteriores pasan a ser hojas compartidas de la Entrada.
+
+### Velocidad
+
+La lista dibuja solo lo que se va recorriendo y el servidor comprime lo que envía. Medido con 5,000 reportes en 60 días, en la máquina de pruebas:
+
+| Acción | Antes | Ahora |
+|---|---|---|
+| Abrir la lista | 3.8 s | 0.5 s |
+| Moverse con una flecha | 0.3 a 0.5 s | 0.01 s |
+| Volver a dibujar al filtrar | 2.2 s | 0.07 s |
 
 ### Descargas con la fecha en el nombre
 
@@ -240,13 +259,13 @@ Las fechas van como `AAAA-MM-DD`, así los archivos quedan en orden en cualquier
 
 ### Continuar con un Excel descargado
 
-Arrastra el archivo (`.xlsx` o `.csv`) a la hoja o a la página **Descargar**, o usa **Archivo → Abrir archivo** (**Ctrl+O**).
+Arrastra el archivo (`.xlsx` o `.csv`) a la lista o a la página **Descargar**, o usa **Más → Traer un Excel** (**Ctrl+O**).
 
 - **Qué hace el sistema:** reconoce las columnas por su nombre ("Mensaje", "Área", "Fecha/hora"…), así que sirve también con tablas hechas a mano.
 - **Antes de importar:** muestra cuántas filas ya existen y cuántas son nuevas.
 - **Te deja elegir:**
-  - **Continuar con esa tabla:** las filas que ya existen (mismo ID y mismo mensaje) se **actualizan** con lo que cambiaste en Excel; las nuevas se agregan. El historial dice "(desde Excel)".
-  - **Agregar a la tabla abierta.**
+  - **Continuar con esa hoja:** las filas que ya existen (mismo ID y mismo mensaje) se **actualizan** con lo que cambiaste en Excel; las nuevas se agregan. El historial dice "(desde Excel)".
+  - **Agregar a la hoja abierta.**
   - **Crear una hoja nueva tuya** con todas las filas: así cada Excel queda como su propia hoja independiente.
 
 ## Conectar los canales reales

@@ -42,7 +42,7 @@ REP = [
     ("id", "ID", 7, None), ("dia", "Día", 11, "dd/mm/yyyy"), ("hora", "Hora", 8, "hh:mm"),
     ("canal", "Canal", 11, None), ("remitente", "Remitente", 20, None), ("mensaje", "Mensaje original", 48, None),
     ("tipo", "Tipo de reporte", 16, None), ("area", "Área", 17, None), ("persona", "Persona", 14, None),
-    ("prioridad", "Prioridad", 10, None), ("bucket", "Bucket", 16, None), ("estado", "Estado", 12, None),
+    ("prioridad", "Prioridad", 10, None), ("bucket", "Bandeja", 16, None), ("estado", "Estado", 12, None),
     ("revisar", "Revisar", 9, None), ("confianza", "Confianza IA", 11, "0%"), ("corregido", "Revisado por el equipo", 12, None),
     ("inicio_atencion", "Inicio de atención", 17, "dd/mm/yyyy hh:mm"), ("atendido_en", "Atendido en", 17, "dd/mm/yyyy hh:mm"),
     ("min_para_iniciar", "Minutos para iniciar", 11, "0"), ("min_para_resolver", "Minutos para resolver", 11, "0"),
@@ -209,7 +209,7 @@ def crear(filas, historial, periodo="todo", metricas=None, desde=None, hasta=Non
     bloques["tipo"] = tabla("Reportes por tipo", "tipo", TIPOS)
     bloques["area"] = tabla("Reportes por área", "area", AREAS)
     bloques["persona"] = tabla("Reportes por persona", "persona", PERSONAS)
-    bloques["bucket"] = tabla("Reportes por bucket", "bucket", [b["nombre"] for b in BUCKETS])
+    bloques["bucket"] = tabla("Reportes por bandeja", "bucket", [b["nombre"] for b in BUCKETS])
     tabla("Reportes por prioridad", "prioridad", PRIORIDADES)
     canales = [c for c in CANALES if any(f["canal"] == c for f in filas)] or CANALES[:4]
     tabla("Reportes por canal", "canal", canales)
@@ -253,7 +253,7 @@ def crear(filas, historial, periodo="todo", metricas=None, desde=None, hasta=Non
 
     barra("Reportes por tipo", *bloques["tipo"], bloques["tipo"][0] - 2)
     barra("Reportes por área", *bloques["area"], bloques["area"][0] - 2)
-    barra("Abiertos por bucket", *bloques["bucket"], bloques["bucket"][0] - 2, col=3)
+    barra("Abiertos por bandeja", *bloques["bucket"], bloques["bucket"][0] - 2, col=3)
     if "dia" in bloques and bloques["dia"][1] > bloques["dia"][0]:
         ini, fin = bloques["dia"]
         g = LineChart()
@@ -340,8 +340,8 @@ def crear(filas, historial, periodo="todo", metricas=None, desde=None, hasta=Non
         wr.cell(row=fila, column=1, value=t).font = fN(bold=True, size=12, color=VERDE_OSC)
         fila += 1
 
-    titulo("Buckets (bandejas de trabajo)")
-    _cabecera(wr, fila, ["Bucket", "Qué entra"])
+    titulo("Bandejas de trabajo")
+    _cabecera(wr, fila, ["Bandeja", "Qué entra"])
     for b in BUCKETS:
         fila += 1
         wr.cell(row=fila, column=1, value=b["nombre"]).font = fN(bold=True)

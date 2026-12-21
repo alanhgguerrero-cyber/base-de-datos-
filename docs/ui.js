@@ -173,7 +173,7 @@ document.addEventListener("click", e => {
 });
 function abrirMas() {
   $("masCaja").innerHTML = (YO.rol === "admin" ? `<a href="#equipo">${ico("i-equipo")}Equipo</a>` : "")
-    + `<a href="#cuenta">${ico("i-cuenta")}Mi cuenta</a><a href="hoja.html">${ico("i-hoja")}Vista de hoja de cálculo</a>`
+    + `<a href="#cuenta">${ico("i-cuenta")}Mi cuenta</a><a href="hoja.html">${ico("i-hoja")}Lista completa</a>`
     + `<button type="button" id="masTema">${ico(T_ICO[Tema.get()])}Tema: ${T_NOM[Tema.get()]}</button>`
     + `<button type="button" data-salir>${ico("i-salir")}Cerrar sesión</button>`;
   $("mas").hidden = false;
@@ -366,7 +366,7 @@ const PEST = [["atender", "Por atender", "Reportes nuevos que nadie ha empezado.
   ["confirmar", "Por confirmar", "La IA no está segura de haberlos entendido. Confirma o corrige el tipo, el lugar y la persona."],
   ["proceso", "En proceso", "Alguien ya los está atendiendo. Márcalos cuando queden resueltos."],
   ["terminados", "Terminados", "Lo resuelto en los últimos 30 días. Si algo volvió a fallar, puedes reabrirlo."],
-  ["todos", "Todos", "Todo lo abierto y lo cerrado en los últimos 30 días. Lo más antiguo está en la vista de hoja y en las descargas."]];
+  ["todos", "Todos", "Todo lo abierto y lo cerrado en los últimos 30 días. Lo más antiguo está en la lista completa y en las descargas."]];
 const FILTRO = {tab: "atender", q: "", area: "", bucket: "", limite: 30};
 function vReportes(r) {
   if (r.a && PEST.some(p => p[0] === r.a)) FILTRO.tab = r.a;

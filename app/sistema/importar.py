@@ -53,7 +53,7 @@ SINONIMOS = {
 }
 NOMBRES = {"id": "ID", "fecha": "Fecha/hora", "dia": "Día", "hora": "Hora", "canal": "Canal", "remitente": "Remitente",
            "mensaje": "Mensaje", "tipo": "Tipo", "area": "Área", "persona": "Persona", "prioridad": "Prioridad",
-           "estado": "Estado", "revisar": "Revisar", "bucket": "Bucket"}
+           "estado": "Estado", "revisar": "Revisar", "bucket": "Bandeja"}
 _INDICE = {_norm(s): k for k, ss in SINONIMOS.items() for s in ss}
 
 

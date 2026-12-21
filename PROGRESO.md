@@ -20,7 +20,8 @@ El sistema de reportes está construido y probado, y su demostración ya se pued
 
 - **Clasificación automática:** una red neuronal asigna tipo, área, persona y prioridad a cada mensaje, y aprende de las correcciones del equipo.
 - **Seguimiento:** cada reporte pasa de pendiente a en proceso y a atendido, y se avisa cuando ya pasó su tiempo.
-- **Dos formas de trabajar:** una pantalla sencilla con formulario y una hoja tipo Excel, editable y con sus atajos.
+- **Dos formas de trabajar:** una pantalla sencilla con formulario y una lista completa, rediseñada para quien no usa Excel: botones con nombre, colores por estado y un panel con el detalle. El modo Excel sigue disponible en *Más*.
+- **Rapidez:** con 5,000 reportes, la lista abre en medio segundo (antes, casi cuatro).
 - **Cuentas:** cada persona tiene sus propias hojas; todos las ven y solo su dueño las edita.
 - **Proyectos:** juntan varias hojas en una sola tabla.
 - **Archivos:** descargas en Excel, PDF, Word, CSV y JSON con la fecha en el nombre. Un Excel descargado se puede arrastrar para continuar.

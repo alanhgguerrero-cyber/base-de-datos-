@@ -26,6 +26,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -38,6 +39,7 @@ from sistema.servicio import ErrorValidacion, Servicio
 
 AQUI = Path(__file__).parent
 app = FastAPI(title="Reportes IA", docs_url="/api/docs")
+app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=5)   # la lista completa viaja varias veces más ligera
 svc = Servicio()
 cuentas = cu.Cuentas(svc.db)
 

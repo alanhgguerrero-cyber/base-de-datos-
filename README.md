@@ -4,7 +4,7 @@ Sistema para registrar, clasificar y dar seguimiento a los reportes de un área 
 
 - Una **red neuronal en Python** clasifica cada mensaje por tipo, área, persona y prioridad.
 - Un **autómata** controla su estado.
-- El equipo trabaja en una **hoja tipo Excel** o en una **pantalla sencilla**.
+- El equipo trabaja en una **pantalla sencilla** o en una **lista completa** que no exige saber Excel (y tiene un modo Excel para quien lo prefiera).
 
 **[Ver la demostración](https://alanhgguerrero-cyber.github.io/base-de-datos-/)** · **[Progreso y pendientes](PROGRESO.md)**
 
@@ -40,7 +40,7 @@ python -m uvicorn main:app --port 8000
   - cada cuenta tiene sus hojas, que todos ven y solo su dueño edita;
   - la «Entrada del área» es compartida;
   - los proyectos juntan varias hojas en una sola tabla.
-- **Hoja de cálculo:** todo editable, atajos de Excel (F1 muestra la lista) y pegado directo desde Excel.
+- **Lista completa:** detalle de cada reporte con botones para lo que sigue, filtros por color, cambios a varios reportes a la vez y *Deshacer*. En modo Excel, celdas, atajos y pegado directo.
 - **Archivos:**
   - descargas en Excel completo con gráficas, PDF, Word, CSV o JSON, con la fecha en el nombre;
   - arrastrar un Excel descargado para continuar con esa hoja.

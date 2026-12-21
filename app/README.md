@@ -259,20 +259,21 @@ Arrastra el archivo (`.xlsx` o `.csv`) a la hoja o a la página **Descargar**, o
 
 ## Ponerlo en la nube (Render)
 
-Así el sistema queda encendido siempre, con una dirección `https://…` a la que entra todo el equipo, sin depender de tu computadora. El proyecto ya trae `render.yaml`, que le dice a Render cómo armarlo todo.
+Así el sistema queda encendido siempre, con una dirección `https://…` a la que entra todo el equipo, sin depender de tu computadora. El proyecto ya trae `render.yaml` (en la carpeta principal del repositorio), que le dice a Render cómo armarlo todo.
 
 1. **Sube el código a GitHub,** en un repositorio privado.
 2. Entra a **render.com** e inicia sesión con tu cuenta de GitHub.
 3. **New → Blueprint** → elige el repositorio. Render lee `render.yaml` solo.
-4. Render te pide algunos valores:
-   - **APP_CODIGO_INICIAL:** 6 dígitos que tú eliges; con ellos crearás la cuenta de administrador.
-   - Los de la cuenta institucional (`APP_URL`, `MS_…`) son opcionales; puedes dejarlos vacíos por ahora.
+4. Render te pide un solo valor, **APP_CODIGO_INICIAL:** 6 dígitos que tú eliges; con ellos crearás la cuenta de administrador.
+   - Los de la cuenta institucional (`APP_URL`, `MS_…`) son opcionales; se agregan después en *Environment*.
 5. **Apply.** La primera vez tarda unos 5 minutos: instala todo y entrena la red. Al terminar te da una dirección como `https://reportes-ia.onrender.com`.
 6. **Ábrela** y haz la configuración inicial con tu código. Después agrega a tu equipo en *Equipo*.
 7. **Token para Make.com:** en Render → *Environment* está `APP_TOKEN_ENTRADA`, que Render generó solo. Ese es el valor del encabezado `X-Token` en Make.com.
 
 **Costo aproximado** (confírmalo en render.com/pricing): el plan *Starter* cuesta unos 7 USD al mes, más el disco de 1 GB, que cuesta centavos.
 - **No uses el plan gratis:** ese no tiene disco, así que los reportes se borrarían cada vez que el servicio se reinicia, y además se duerme tras 15 minutos sin uso.
+
+**Empieza vacío** (sin los reportes de ejemplo) y con la hora de Ciudad de México. Si estás en otra zona horaria, cambia `TZ` en *Environment*.
 
 **El piloto automático también trabaja en Render.** Los respaldos, los informes diarios y la bitácora se guardan en el disco `/datos`.
 
@@ -287,6 +288,8 @@ Así el sistema queda encendido siempre, con una dirección `https://…` a la q
 | `APP_URL`, `MS_CLIENT_ID`, `MS_CLIENT_SECRET`, `MS_TENANT`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_DOMINIO`, `DOMINIOS_PERMITIDOS`, `ALTA_AUTOMATICA` | Cuenta institucional (ver arriba). |
 | `APP_TOKEN_ENTRADA` | Protege `/api/mensajes` (Make.com). |
 | `WHATSAPP_VERIFY_TOKEN` | Activa el webhook de WhatsApp. |
+| `TZ` | Zona horaria del servidor, por ejemplo `America/Mexico_City`. Define cuándo cambia el día y a qué hora sale el informe. |
+| `SEMBRAR` | `0` para empezar sin reportes de ejemplo. |
 | `APP_DB`, `APP_MODELO` | Dónde se guardan la base de datos y la red reentrenada. |
 
 ### Otra opción: Docker en cualquier servidor

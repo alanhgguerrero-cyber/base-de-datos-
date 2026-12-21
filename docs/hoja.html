@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reportes IA · Hoja</title>
+<script src="tema.js"></script>
+<script src="config.js"></script>
+<script src="servidor.js"></script>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div id="app">
+
+<header class="titulo">
+  <div class="logo" aria-hidden="true">R</div>
+  <div class="nombre"><b id="tituloLibro">Libro de reportes</b><span>Cada cambio se guarda solo</span></div>
+  <div class="vivo" id="vivo" title="Estado de la entrada automática"><i></i><span>Entrada automática apagada</span></div>
+  <button class="ayuda-btn" id="bAyudaTop" title="Atajos de teclado (F1)" aria-label="Atajos de teclado">?</button>
+  <a class="volver" href="index.html">Volver al inicio</a>
+</header>
+
+<nav class="pestanas" role="tablist">
+  <button role="tab" data-cinta="archivo">Archivo</button>
+  <button role="tab" data-cinta="inicio" class="on">Inicio</button>
+  <button role="tab" data-cinta="datos">Datos</button>
+  <button role="tab" data-cinta="vista">Vista</button>
+  <button role="tab" data-cinta="ia">IA</button>
+</nav>
+
+<section class="cinta" id="cinta-archivo" hidden>
+  <div class="grupo"><div class="botones">
+    <button id="bAbrir" class="grande" title="Abrir un Excel o CSV descargado (Ctrl+O)"><svg><use href="#i-abrir"/></svg>Abrir<br>archivo</button>
+    <input type="file" id="archivo" accept=".xlsx,.csv,.tsv,.txt" hidden>
+  </div><span class="gnombre">Continuar una tabla</span></div>
+  <div class="grupo"><div class="botones">
+    <button data-exp="xlsx" title="Excel completo: resumen, gráficas, pendientes e historial"><svg><use href="#i-xls"/></svg>Excel</button>
+    <button data-exp="csv"><svg><use href="#i-csv"/></svg>CSV</button>
+    <button data-exp="docx"><svg><use href="#i-doc"/></svg>Word</button>
+    <button data-exp="pdf"><svg><use href="#i-pdf"/></svg>PDF</button>
+    <button data-exp="json"><svg><use href="#i-json"/></svg>JSON</button>
+  </div><div class="botones"><label class="campo">¿Qué descargar? <select id="expPeriodo">
+      <option value="tabla">Esta hoja o proyecto</option><option value="hoy">Hoy</option><option value="ayer">Ayer</option>
+      <option value="semana">Últimos 7 días</option><option value="mes">Últimos 30 días</option><option value="todo">Todo (total)</option></select></label>
+    <label class="chk"><input type="checkbox" id="soloVisibles"> Solo filas visibles (filtradas)</label></div>
+  <span class="gnombre">Descargar · el archivo lleva la fecha</span></div>
+  <div class="grupo"><div class="botones">
+    <button id="bImprimir" title="Imprimir la tabla (Ctrl+P)"><svg><use href="#i-imprimir"/></svg>Imprimir</button>
+  </div><span class="gnombre">Imprimir</span></div>
+</section>
+
+<section class="cinta" id="cinta-inicio">
+  <div class="grupo"><div class="botones">
+    <button id="bPegar" class="grande" title="Pegar (Ctrl+V). También pega varias filas copiadas de Excel"><svg><use href="#i-pegar"/></svg>Pegar</button>
+    <div class="pila-bt">
+      <button id="bCortar" class="mini" title="Cortar (Ctrl+X)"><svg><use href="#i-cortar"/></svg>Cortar</button>
+      <button id="bCopiar" class="mini" title="Copiar (Ctrl+C)"><svg><use href="#i-copiar"/></svg>Copiar</button>
+      <button id="bLlenar" class="mini" title="Llenar hacia abajo (Ctrl+D)"><svg><use href="#i-abajo"/></svg>Llenar abajo</button>
+    </div>
+  </div><span class="gnombre">Portapapeles</span></div>
+  <div class="grupo"><div class="botones">
+    <button id="bDeshacer" title="Deshacer (Ctrl+Z)"><svg><use href="#i-deshacer"/></svg>Deshacer</button>
+    <button id="bRehacer" title="Rehacer (Ctrl+Y)"><svg><use href="#i-rehacer"/></svg>Rehacer</button>
+  </div><span class="gnombre">Historial de cambios</span></div>
+  <div class="grupo"><div class="botones">
+    <button id="bNuevo" title="Nuevo reporte con la ayuda de la IA"><svg><use href="#i-mas"/></svg>Nuevo<br>reporte</button>
+    <button id="bFila" title="Ir a la fila nueva al final de la tabla (Ctrl + +)"><svg><use href="#i-fila"/></svg>Fila<br>nueva</button>
+    <button id="bBorrar" title="Eliminar las filas seleccionadas (Ctrl + -)"><svg><use href="#i-borrar"/></svg>Eliminar<br>fila</button>
+  </div><span class="gnombre">Filas</span></div>
+  <div class="grupo"><div class="botones">
+    <button id="bConfirmar" title="La IA lo entendió bien"><svg><use href="#i-ok"/></svg>Confirmar</button>
+    <button id="bReclasificar"><svg><use href="#i-ia"/></svg>Reclasificar</button>
+    <button id="bHistorial"><svg><use href="#i-reloj"/></svg>Historial</button>
+  </div><span class="gnombre">Clasificación</span></div>
+  <div class="grupo"><div class="botones" id="bEstados"></div><span class="gnombre">Estado (autómata)</span></div>
+  <div class="grupo"><div class="botones">
+    <button id="bAtajos" class="grande" title="Ver todos los atajos de teclado (F1)"><svg><use href="#i-teclado"/></svg>Atajos</button>
+  </div><span class="gnombre">Ayuda</span></div>
+</section>
+
+<section class="cinta" id="cinta-datos" hidden>
+  <div class="grupo"><div class="botones">
+    <button id="bAZ" title="Ordenar la columna seleccionada de A a Z"><svg><use href="#i-az"/></svg>Ordenar A→Z</button>
+    <button id="bZA"><svg><use href="#i-za"/></svg>Ordenar Z→A</button>
+    <button id="bFiltros" title="Mostrar u ocultar filtros (Ctrl+Shift+L)"><svg><use href="#i-filtro"/></svg>Filtros</button>
+    <button id="bSinFiltro"><svg><use href="#i-sinfiltro"/></svg>Borrar filtros</button>
+  </div><span class="gnombre">Ordenar y filtrar</span></div>
+  <div class="grupo"><div class="botones">
+    <button id="bReemplazar" title="Buscar y reemplazar (Ctrl+H)"><svg><use href="#i-reemplazar"/></svg>Buscar y<br>reemplazar</button>
+  </div><span class="gnombre">Buscar</span></div>
+  <div class="grupo"><div class="botones">
+    <label class="campo">Bucket <select id="fBucket"><option value="">Todos</option></select></label>
+    <label class="campo">Estado <select id="fEstado"><option value="">Todos</option></select></label>
+  </div><span class="gnombre">Filtros rápidos</span></div>
+</section>
+
+<section class="cinta" id="cinta-vista" hidden>
+  <div class="grupo"><div class="botones" id="vistas">
+    <button data-hoja="reportes" class="activo"><svg><use href="#i-xls"/></svg>Tabla</button>
+    <button data-hoja="buckets"><svg><use href="#i-bandeja"/></svg>Buckets</button>
+    <button data-hoja="resumen"><svg><use href="#i-grafica"/></svg>Resumen</button>
+    <button data-hoja="modelo"><svg><use href="#i-ia"/></svg>Modelo IA</button>
+  </div><span class="gnombre">Vistas</span></div>
+  <div class="grupo"><div class="botones">
+    <button id="bProyecto" title="Juntar varias hojas en un proyecto"><svg><use href="#i-proyecto"/></svg>Juntar hojas<br>(proyecto)</button>
+  </div><span class="gnombre">Proyectos</span></div>
+  <div class="grupo"><div class="botones">
+    <label class="campo">Zoom <select id="zoom"><option>80</option><option>90</option><option selected>100</option><option>110</option><option>125</option></select></label>
+    <button id="bTema" title="Cambiar tema claro / oscuro"><svg><use href="#i-tema"/></svg><span>Tema</span></button>
+  </div><span class="gnombre">Pantalla</span></div>
+</section>
+
+<section class="cinta" id="cinta-ia" hidden>
+  <div class="grupo"><div class="botones">
+    <button id="bSim" class="grande"><svg><use href="#i-play"/></svg><span>Encender<br>entrada</span></button>
+    <label class="campo">Un mensaje cada <select id="simInt"><option>3</option><option selected>6</option><option>15</option><option>30</option></select> s</label>
+    <button id="bUno"><svg><use href="#i-mas"/></svg>1 mensaje sintético</button>
+  </div><span class="gnombre">Entrada automática (datos sintéticos)</span></div>
+  <div class="grupo"><div class="botones">
+    <button id="bEntrenar"><svg><use href="#i-ia"/></svg>Reentrenar red</button>
+    <button id="bVerModelo"><svg><use href="#i-grafica"/></svg>Ver métricas</button>
+  </div><span class="gnombre">Red neuronal</span></div>
+</section>
+
+<div class="formula">
+  <input id="nombreCelda" aria-label="Celda" readonly>
+  <span class="fx">fx</span>
+  <input id="fx" aria-label="Contenido de la celda">
+  <input id="buscar" type="search" placeholder="Buscar (Ctrl+F)" aria-label="Buscar">
+  <div class="aviso-hoja" id="avisoHoja" role="status" hidden></div>
+</div>
+
+<main id="hojas">
+  <div class="hoja" id="hoja-reportes"><div class="rejilla" id="rejilla" tabindex="0"><table id="tabla"></table></div></div>
+  <div class="hoja" id="hoja-buckets" hidden></div>
+  <div class="hoja" id="hoja-resumen" hidden></div>
+  <div class="hoja" id="hoja-modelo" hidden></div>
+</main>
+
+<footer>
+  <div class="tabs-tablas">
+    <button class="tab-nav" id="tabIzq" title="Tabla anterior (Ctrl+Re Pág)" aria-label="Tabla anterior">‹</button>
+    <button class="tab-nav" id="tabDer" title="Tabla siguiente (Ctrl+Av Pág)" aria-label="Tabla siguiente">›</button>
+    <div class="tabs" id="tabs" role="tablist" aria-label="Tablas por día"></div>
+    <button class="tab-mas" id="bNuevaTabla" title="Tabla nueva (Shift+F11)" aria-label="Tabla nueva">+</button>
+  </div>
+  <div class="estado"><span id="eListo">Listo</span><span id="eSel"></span><span id="eCuenta"></span>
+    <button class="ayuda-pie" id="bAyudaPie" title="Atajos de teclado">F1 · Atajos</button></div>
+</footer>
+</div>
+
+<div id="pop" class="pop" hidden></div>
+<div id="menu" class="menu" hidden></div>
+<div id="toast" class="toast" hidden></div>
+
+<dialog id="dNuevo">
+  <form method="dialog" id="fNuevo">
+    <h2>Nuevo reporte</h2>
+    <p class="sub">Pega o escribe el mensaje tal como llegó. La red neuronal lo clasifica y lo coloca en su bucket.</p>
+    <label>Mensaje<textarea id="nTexto" required rows="4" placeholder="Ej.: Soy Carla, en la plaza sur se acabó el garrafón"></textarea></label>
+    <div class="dos"><label>Canal<select id="nCanal"></select></label><label>Remitente<input id="nRem" placeholder="Opcional"></label></div>
+    <div id="nPrev" class="prev"></div>
+    <div class="acciones"><button value="cancel" formnovalidate>Cancelar</button><button id="nProbar" type="button">Vista previa</button><button id="nOk" class="prim" value="ok">Clasificar y registrar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dTabla">
+  <form method="dialog" id="fTabla">
+    <h2 id="tTit">Hoja nueva</h2>
+    <p class="sub" id="tSub">Una hoja tuya e independiente: todos la pueden ver, pero solo tú (o un administrador) la cambias. Después puedes juntarla con otras en un proyecto.</p>
+    <div class="dos"><label>Nombre<input id="tNombre" placeholder="Ej.: Turno noche, Evento fin de año"></label><label>Día<input type="date" id="tFecha" required></label></div>
+    <label class="chk-d" id="tCompartidaFila"><input type="checkbox" id="tCompartida"> Compartida («Entrada del área»): la puede cambiar todo el equipo</label>
+    <div class="acciones"><button value="cancel" formnovalidate>Cancelar</button><button class="prim" value="ok" id="tOk">Crear hoja</button></div>
+  </form>
+</dialog>
+
+<dialog id="dProyecto" class="proyecto">
+  <form method="dialog" id="fProyecto">
+    <h2 id="pTit">Proyecto nuevo</h2>
+    <p class="sub">Un proyecto junta varias hojas en una sola tabla. Las hojas siguen separadas y cada una conserva a su dueño; desde el proyecto se ven todas juntas y se descargan en un solo Excel.</p>
+    <label>Nombre del proyecto<input id="pNombre" placeholder="Ej.: Evento fin de año" required></label>
+    <div class="p-hojas" id="pHojas"></div>
+    <div class="acciones"><button value="borrar" class="peligro" id="pBorrar" formnovalidate>Eliminar proyecto</button><button value="cancel" formnovalidate>Cancelar</button><button class="prim" value="ok" id="pOk">Crear proyecto</button></div>
+  </form>
+</dialog>
+
+<dialog id="dReemplazar">
+  <form method="dialog" id="fReemplazar">
+    <h2>Buscar y reemplazar</h2>
+    <p class="sub">Cambia un texto en las filas visibles de esta tabla.</p>
+    <label>Buscar<input id="rBuscar" required></label>
+    <label>Reemplazar por<input id="rPor"></label>
+    <div class="dos"><label>En la columna<select id="rCol"><option value="mensaje">Mensaje original</option><option value="remitente">Remitente</option></select></label>
+      <label class="chk-d"><input type="checkbox" id="rMay"> Distinguir mayúsculas</label></div>
+    <p class="sub" id="rCuenta"></p>
+    <div class="acciones"><button value="cancel" formnovalidate>Cerrar</button><button class="prim" value="ok">Reemplazar todo</button></div>
+  </form>
+</dialog>
+
+<dialog id="dAtajos" class="atajos">
+  <form method="dialog">
+    <div class="atajos-cab"><h2>Atajos de teclado</h2><input id="aBuscar" type="search" placeholder="Buscar un atajo… (p. ej. pegar)" aria-label="Buscar atajo"></div>
+    <p class="sub">Funcionan igual que en Excel. En Mac usa <kbd>⌘</kbd> en lugar de <kbd>Ctrl</kbd>. Haz clic en la tabla primero.</p>
+    <div id="aLista" class="atajos-lista"></div>
+    <div class="acciones"><label class="chk-d"><input type="checkbox" id="aInicio"> Mostrar consejos al abrir la hoja</label><button class="prim">Entendido</button></div>
+  </form>
+</dialog>
+
+<dialog id="dHist"><form method="dialog"><h2 id="hTit">Historial</h2><div id="hCuerpo"></div><div class="acciones"><button class="prim">Cerrar</button></div></form></dialog>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-mas" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+    <symbol id="i-proyecto" viewBox="0 0 24 24"><path d="M3.5 7a2 2 0 012-2H10l2 2h6.5a2 2 0 012 2v9a2 2 0 01-2 2h-13a2 2 0 01-2-2z"/><path d="M8 12h8M8 15.5h5"/></symbol>
+    <symbol id="i-candado" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></symbol>
+    <symbol id="i-ok" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7" /></symbol>
+    <symbol id="i-ia" viewBox="0 0 24 24"><circle cx="5" cy="7" r="2"/><circle cx="5" cy="17" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="7" r="2"/><circle cx="19" cy="17" r="2"/><path d="M7 7.5l3.3 3.3M7 16.5l3.3-3.3M14 11l3.3-3M14 13l3.3 3"/></symbol>
+    <symbol id="i-reloj" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></symbol>
+    <symbol id="i-deshacer" viewBox="0 0 24 24"><path d="M9 7L5 11l4 4"/><path d="M5 11h9a5 5 0 010 10h-3"/></symbol>
+    <symbol id="i-rehacer" viewBox="0 0 24 24"><path d="M15 7l4 4-4 4"/><path d="M19 11h-9a5 5 0 000 10h3"/></symbol>
+    <symbol id="i-copiar" viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="12" rx="1.5"/><path d="M5 16V5.5A1.5 1.5 0 016.5 4H15"/></symbol>
+    <symbol id="i-cortar" viewBox="0 0 24 24"><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/><path d="M8.5 16L18 4M15.5 16L6 4"/></symbol>
+    <symbol id="i-pegar" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="16" rx="2"/><path d="M9 5V3.5h6V5M9 11h6M9 15h4"/></symbol>
+    <symbol id="i-abajo" viewBox="0 0 24 24"><path d="M12 4v14M6 12l6 6 6-6"/></symbol>
+    <symbol id="i-fila" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="1.5"/><path d="M3.5 14h17M12 9v-0M10 9.5h4M12 7.5v4"/></symbol>
+    <symbol id="i-borrar" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/></symbol>
+    <symbol id="i-az" viewBox="0 0 24 24"><path d="M7 5v14M4 16l3 3 3-3M14 5h5l-5 6h5M14 14h5M14 19h5"/></symbol>
+    <symbol id="i-za" viewBox="0 0 24 24"><path d="M7 19V5M4 8l3-3 3 3M14 14h5l-5 6h5M14 5h5M14 10h5"/></symbol>
+    <symbol id="i-filtro" viewBox="0 0 24 24"><path d="M4 5h16l-6 7v6l-4 2v-8z"/></symbol>
+    <symbol id="i-sinfiltro" viewBox="0 0 24 24"><path d="M4 5h16l-6 7v6l-4 2v-8z"/><path d="M15 15l5 5M20 15l-5 5"/></symbol>
+    <symbol id="i-reemplazar" viewBox="0 0 24 24"><circle cx="10" cy="10" r="5.5"/><path d="M14 14l6 6"/><path d="M8 10h4M10 8v4"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></symbol>
+    <symbol id="i-pausa" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+    <symbol id="i-grafica" viewBox="0 0 24 24"><path d="M5 19V9M10 19V5M15 19v-7M20 19v-4"/></symbol>
+    <symbol id="i-bandeja" viewBox="0 0 24 24"><path d="M4 13l2.5-7.5A2 2 0 018.4 4h7.2a2 2 0 011.9 1.5L20 13v5a2 2 0 01-2 2H6a2 2 0 01-2-2z"/><path d="M4 13h4.5l1.5 2.5h4L15.5 13H20"/></symbol>
+    <symbol id="i-flecha" viewBox="0 0 24 24"><path d="M8 5l8 7-8 7"/></symbol>
+    <symbol id="i-abrir" viewBox="0 0 24 24"><path d="M3.5 7a2 2 0 012-2H10l2 2h6.5a2 2 0 012 2v9a2 2 0 01-2 2h-13a2 2 0 01-2-2z"/><path d="M12 11v6M9 14l3-3 3 3"/></symbol>
+    <symbol id="i-imprimir" viewBox="0 0 24 24"><path d="M7 9V4h10v5"/><rect x="4" y="9" width="16" height="7" rx="1.5"/><path d="M7 14h10v6H7z"/></symbol>
+    <symbol id="i-teclado" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M9 10h.01M12 10h.01M15 10h.01M18 10h.01M7 14h10"/></symbol>
+    <symbol id="i-tema" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 000 16z" fill="currentColor"/></symbol>
+    <symbol id="i-csv" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M9 12h6M9 15h6M9 18h4"/></symbol>
+    <symbol id="i-xls" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 8l8 8M16 8l-8 8"/></symbol>
+    <symbol id="i-doc" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M7 8l2 8 3-6 3 6 2-8"/></symbol>
+    <symbol id="i-pdf" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M9 17v-5h2a1.5 1.5 0 010 3H9"/></symbol>
+    <symbol id="i-json" viewBox="0 0 24 24"><path d="M9 4c-2 0-2 2-2 4s-2 4-2 4 2 0 2 4 0 4 2 4M15 4c2 0 2 2 2 4s2 4 2 4-2 0-2 4 0 4-2 4"/></symbol>
+  </defs>
+</svg>
+<script src="importar.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

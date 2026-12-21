@@ -1,0 +1,29 @@
+# Plano de despliegue para Render: render.com → New → Blueprint → elegir este repositorio.
+# Render busca este archivo en la carpeta principal; el sistema está en app/.
+services:
+  - type: web
+    name: reportes-ia
+    runtime: docker
+    dockerfilePath: ./app/Dockerfile
+    dockerContext: ./app
+    plan: starter            # el plan gratis no permite disco: los datos se borrarían en cada reinicio
+    healthCheckPath: /api/salud
+    disk:
+      name: datos
+      mountPath: /datos      # reportes, cuentas, respaldos e informes; sobrevive a reinicios
+      sizeGB: 1
+    envVars:
+      - key: APP_CODIGO_INICIAL
+        sync: false          # Render te lo pide: 6 dígitos que tú eliges para crear la cuenta de administrador
+      - key: APP_TOKEN_ENTRADA
+        generateValue: true  # token para Make.com (encabezado X-Token)
+      - key: TZ
+        value: America/Mexico_City   # sin esto el servidor usa hora UTC y cambia de día a las 6 pm
+      - key: SEMBRAR
+        value: "0"           # empieza vacío, sin los reportes de ejemplo
+      - key: APP_DB
+        value: /datos/reportes.db
+      - key: APP_MODELO
+        value: /datos/modelo.joblib
+      # Cuenta institucional (opcional): se agregan después en Render → Environment.
+      # Ver app/README.md, «Cuenta institucional»: APP_URL, MS_CLIENT_ID, MS_CLIENT_SECRET, MS_TENANT…

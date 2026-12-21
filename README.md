@@ -6,6 +6,8 @@ Sistema para registrar, clasificar y dar seguimiento a los reportes de un área 
 - Un **autómata** controla su estado.
 - El equipo trabaja en una **hoja tipo Excel** o en una **pantalla sencilla**.
 
+**[Ver la demostración](https://alanhgguerrero-cyber.github.io/base-de-datos-/)** · **[Progreso y pendientes](PROGRESO.md)**
+
 ## Contenido
 
 | Carpeta / archivo | Qué es |

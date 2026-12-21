@@ -1,0 +1,61 @@
+# Progreso del proyecto
+
+Última actualización: 21 de diciembre de 2026
+
+## En una frase
+
+El sistema de reportes está construido y probado, y su demostración ya se puede ver en internet. Falta encenderlo en la nube con datos reales y conectar el correo y WhatsApp.
+
+## Dónde verlo
+
+| Qué | Dónde | Estado |
+|---|---|---|
+| **Demostración** (datos inventados) | https://alanhgguerrero-cyber.github.io/base-de-datos-/ | ✅ Publicada |
+| **Sistema en tu computadora** | Doble clic en `app/Iniciar en Windows.bat` | ✅ Listo |
+| **Sistema en la nube** (Render) | Se configura con `render.yaml` | ⏳ Preparado, sin publicar |
+
+**La demostración no es el sistema real.** Clasifica con reglas sencillas en vez de la red neuronal, no genera PDF ni Word, y lo que cambia cada visitante se queda solo en su navegador.
+
+## Lo que ya funciona
+
+- **Clasificación automática:** una red neuronal asigna tipo, área, persona y prioridad a cada mensaje, y aprende de las correcciones del equipo.
+- **Seguimiento:** cada reporte pasa de pendiente a en proceso y a atendido, y se avisa cuando ya pasó su tiempo.
+- **Dos formas de trabajar:** una pantalla sencilla con formulario y una hoja tipo Excel, editable y con sus atajos.
+- **Cuentas:** cada persona tiene sus propias hojas; todos las ven y solo su dueño las edita.
+- **Proyectos:** juntan varias hojas en una sola tabla.
+- **Archivos:** descargas en Excel, PDF, Word, CSV y JSON con la fecha en el nombre. Un Excel descargado se puede arrastrar para continuar.
+- **Trabajo automático:** respaldo diario, informe a las 20:00 y una tabla nueva cada día.
+- **Apariencia:** temas claro y oscuro, animaciones y versión para celular.
+
+## Qué se ha comprobado
+
+- **62 pruebas automáticas** aprobadas.
+- **Red neuronal:** en 20 mensajes escritos a mano acertó 95% en el tipo y 100% en área y persona. Son mensajes de ejemplo; falta medirla con reportes reales.
+- **Prueba con los límites de Render** (512 MB de memoria): arranca, y los datos y las cuentas se conservan al reiniciar.
+- **Demostración:** probada en tamaño de computadora y de celular, sin errores.
+
+## Lo que falta
+
+1. **Publicar en Render.** Requiere una cuenta y una tarjeta. Pasos en [`app/README.md`](app/README.md#ponerlo-en-la-nube-render).
+2. **Crear la cuenta de administrador** y agregar al equipo.
+3. **Completar las listas** de áreas, personas y tipos de reporte, y probar con mensajes reales.
+4. **Conectar Gmail y WhatsApp.** El sistema ya puede recibir sus mensajes; falta enlazar las cuentas.
+5. **Decidir si el repositorio sigue público** o vuelve a ser privado, con la demostración en uno aparte.
+
+**Para después:** entrar con la cuenta institucional (programado, sin probar con una cuenta real) y registrar llamadas telefónicas (sin empezar).
+
+## Decisiones tomadas
+
+| Tema | Decisión |
+|---|---|
+| Quién edita | Todos ven todas las hojas; solo el dueño edita la suya |
+| Reportes automáticos | Llegan a una hoja compartida del área |
+| Proyectos | Son una vista combinada; las hojas originales siguen separadas |
+| Nube | Render en plan de pago, porque el gratuito no conserva los datos |
+| Sistema en la nube | Empieza vacío y usa la hora de Ciudad de México |
+
+## Para seguir trabajando
+
+- **Guía del sistema:** [`app/README.md`](app/README.md)
+- **Si cambias la interfaz** (`app/static/`), actualiza la demostración con `python pagina/construir.py`.
+- **Al subir cambios a `main`,** GitHub vuelve a publicar la demostración sola.

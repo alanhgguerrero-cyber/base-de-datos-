@@ -1,0 +1,45 @@
+# Reportes IA
+
+Sistema para registrar, clasificar y dar seguimiento a los reportes de un área de trabajo: faltas de garrafón, traslados, eventos, limpieza, mantenimiento, etc. Los reportes llegan por correo, WhatsApp, radio o en persona.
+
+- Una **red neuronal en Python** clasifica cada mensaje por tipo, área, persona y prioridad.
+- Un **autómata** controla su estado.
+- El equipo trabaja en una **hoja tipo Excel** o en una **pantalla sencilla**.
+
+## Contenido
+
+| Carpeta / archivo | Qué es |
+|---|---|
+| [`app/`](app/) | **El sistema completo** (servidor web en Python). Instrucciones en [`app/README.md`](app/README.md). |
+| [`GUIA.md`](GUIA.md) | Primera propuesta: automatizar con Make.com + IA + Excel en OneDrive. |
+| [`demo/`](demo/) | Demostración interactiva del proceso, para presentarlo. |
+| `reportes.xlsx`, `crear_plantilla.py` | Plantilla de Excel de la primera propuesta. |
+| `prompt_clasificacion.md`, `probar_prompt.py`, `ejemplos.json` | Prompt de clasificación para Make.com y sus pruebas. |
+
+## Arranque rápido
+
+```bash
+cd app
+pip install -r requirements.txt
+python -m uvicorn main:app --port 8000
+```
+
+- **En Windows** basta con doble clic en `app/Iniciar en Windows.bat`.
+- **La primera vez:**
+  - la red neuronal se entrena sola (unos 20 s);
+  - la ventana muestra un código de 6 dígitos para crear la cuenta de administrador.
+
+## Qué incluye
+
+- **Cuentas:** una por persona, con roles de equipo o administrador, e inicio de sesión institucional opcional (Microsoft 365 / Google Workspace).
+- **Hojas y proyectos:**
+  - cada cuenta tiene sus hojas, que todos ven y solo su dueño edita;
+  - la «Entrada del área» es compartida;
+  - los proyectos juntan varias hojas en una sola tabla.
+- **Hoja de cálculo:** todo editable, atajos de Excel (F1 muestra la lista) y pegado directo desde Excel.
+- **Archivos:**
+  - descargas en Excel completo con gráficas, PDF, Word, CSV o JSON, con la fecha en el nombre;
+  - arrastrar un Excel descargado para continuar con esa hoja.
+- **Piloto automático:** respaldos diarios, informe diario y reentrenamiento con control de calidad.
+- **Apariencia:** temas claro y oscuro, y animaciones que respetan la opción de «reducir movimiento».
+- **Pruebas y despliegue:** 62 pruebas automáticas (`cd app && python -m pytest -q`); listo para Render (`app/render.yaml`) o Docker.

@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b7a75">
+<title>Entrar · Reportes</title>
+<script src="/static/tema.js"></script>
+<link rel="stylesheet" href="/static/ui.css">
+<style>
+.pagina{min-height:100%;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
+.panel{position:relative;overflow:hidden;color:#fff;background:radial-gradient(130% 100% at 15% 0%,var(--mar1),var(--mar2));
+  padding:44px clamp(24px,5vw,72px) 40px;display:flex;flex-direction:column;gap:40px;min-height:100vh}
+.panel .logo{display:flex;align-items:center;gap:12px;font-weight:750;font-size:19px;position:relative;z-index:2}
+.panel .logo span{width:40px;height:40px;border-radius:12px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);display:grid;place-items:center;font-size:20px}
+.panel .bienvenida{position:relative;z-index:2;margin-top:auto;margin-bottom:auto;max-width:520px}
+.panel h1{font-size:clamp(34px,4.6vw,52px);line-height:1.04;letter-spacing:-.03em}
+.panel .bienvenida>p{font-size:18px;opacity:.88;margin-top:16px;max-width:44ch}
+.ventajas{list-style:none;padding:0;margin:30px 0 0;display:grid;gap:14px}
+.ventajas li{display:flex;gap:14px;align-items:center;font-size:16px;opacity:0;animation:aparecer-izq .5s ease forwards;animation-delay:calc(.35s + var(--i) * .12s)}
+.ventajas svg.i{width:22px;height:22px;padding:9px;box-sizing:content-box;border-radius:12px;background:rgba(255,255,255,.14)}
+.panel .mar{height:30vh}
+.lado{display:grid;place-items:center;padding:40px 20px 60px;position:relative}
+.tarjeta{width:min(430px,100%);display:grid;gap:18px;animation:escalar .5s .1s cubic-bezier(.2,.7,.2,1) both}
+.tarjeta h2{font-size:28px;letter-spacing:-.02em}
+.prov{display:grid;gap:10px}
+.prov .btn{justify-content:flex-start;gap:14px;padding:0 18px;background:var(--sup);border:1.5px solid var(--linea2);color:var(--tinta);font-weight:650}
+.prov .btn:hover{border-color:var(--pri);background:var(--sup2)}
+.prov .btn svg{width:22px;height:22px}
+.separa{display:flex;align-items:center;gap:12px;color:var(--mut);font-size:14px}
+.separa::before,.separa::after{content:"";flex:1;height:1px;background:var(--linea)}
+.clave{position:relative}
+.clave .entrada{padding-right:52px}
+.clave button{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:40px;height:40px;border:0;background:none;color:var(--mut);cursor:pointer;border-radius:10px}
+.clave button:hover{background:var(--sup2);color:var(--tinta)}
+.error{background:var(--rojo-s);color:var(--rojo);padding:12px 14px;border-radius:12px;font-weight:600;font-size:15px}
+.tema-btn{position:absolute;top:18px;right:18px}
+.codigo{letter-spacing:.35em;font-size:22px;text-align:center;font-weight:700}
+@media (max-width:900px){
+  .pagina{grid-template-columns:1fr}
+  .panel{min-height:auto;padding:28px 22px 110px;gap:22px}
+  .panel .bienvenida{margin:0}
+  .ventajas{display:none}
+  .lado{padding:28px 18px 48px;margin-top:-40px;background:var(--bg);border-radius:26px 26px 0 0;z-index:3}
+}
+</style>
+</head>
+<body>
+<div id="ondas" class="ondas" role="status" aria-live="polite">
+  <div class="centro">
+    <div class="gota"><i></i><i></i><i></i><b>R</b></div>
+    <div><div class="titulo">Reportes</div><div class="texto" id="ondasTexto">Conectando con el servidor…</div></div>
+    <div class="barra-carga"><span></span></div>
+  </div>
+  <div class="mar" aria-hidden="true">
+    <svg class="o1" viewBox="0 0 2880 200" preserveAspectRatio="none"><path d="M0 90C240 20 480 20 720 90S1200 160 1440 90 1920 20 2160 90 2640 160 2880 90V200H0Z"/></svg>
+    <svg class="o2" viewBox="0 0 2880 200" preserveAspectRatio="none"><path d="M0 110C240 60 480 60 720 110S1200 160 1440 110 1920 60 2160 110 2640 160 2880 110V200H0Z"/></svg>
+    <svg class="o3" viewBox="0 0 2880 200" preserveAspectRatio="none"><path d="M0 120C240 80 480 80 720 120S1200 160 1440 120 1920 80 2160 120 2640 160 2880 120V200H0Z"/></svg>
+  </div>
+</div>
+
+<div class="pagina">
+  <section class="panel">
+    <div class="logo"><span>R</span>Reportes</div>
+    <div class="bienvenida">
+      <h1>Bienvenido al sistema de reportes</h1>
+      <p>Registra lo que pasa en el área, da seguimiento hasta resolverlo y descarga el informe en Excel cuando lo necesites.</p>
+      <ul class="ventajas">
+        <li style="--i:0"><svg class="i"><use href="#i-chispa"/></svg>La IA entiende cada mensaje y propone cómo clasificarlo</li>
+        <li style="--i:1"><svg class="i"><use href="#i-equipo"/></svg>Todo el equipo ve lo pendiente al momento</li>
+        <li style="--i:2"><svg class="i"><use href="#i-descargar"/></svg>Un Excel completo, con gráficas, en un clic</li>
+      </ul>
+    </div>
+    <div class="mar" aria-hidden="true">
+      <svg class="o1" viewBox="0 0 2880 200" preserveAspectRatio="none"><path d="M0 90C240 20 480 20 720 90S1200 160 1440 90 1920 20 2160 90 2640 160 2880 90V200H0Z"/></svg>
+      <svg class="o2" viewBox="0 0 2880 200" preserveAspectRatio="none"><path d="M0 110C240 60 480 60 720 110S1200 160 1440 110 1920 60 2160 110 2640 160 2880 110V200H0Z"/></svg>
+      <svg class="o3" viewBox="0 0 2880 200" preserveAspectRatio="none"><path d="M0 120C240 80 480 80 720 120S1200 160 1440 120 1920 80 2160 120 2640 160 2880 120V200H0Z"/></svg>
+    </div>
+  </section>
+
+  <section class="lado">
+    <button class="btn texto chico tema-btn" id="bTema" type="button" aria-label="Cambiar tema"></button>
+
+    <form class="tarjeta" id="fEntrar" novalidate>
+      <div><h2>Inicia sesión</h2><p class="mut" id="subEntrar">Entra con tu usuario y contraseña.</p></div>
+      <div class="prov" id="prov" hidden></div>
+      <div class="separa" id="separa" hidden>o con tu usuario</div>
+      <div id="eEntrar" class="error" role="alert" hidden></div>
+      <div class="campo"><label for="usuario">Usuario o correo</label>
+        <input class="entrada" id="usuario" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
+      <div class="campo"><label for="clave">Contraseña</label>
+        <div class="clave"><input class="entrada" id="clave" type="password" autocomplete="current-password" required>
+          <button type="button" data-ver="clave" aria-label="Mostrar contraseña"><svg class="i"><use href="#i-ojo"/></svg></button></div></div>
+      <label class="casilla"><input type="checkbox" id="recordar"> Mantener la sesión en este equipo</label>
+      <button class="btn pri grande" id="bEntrar">Entrar</button>
+      <p class="ayuda">¿Olvidaste tu contraseña? Pide a un administrador que la restablezca.</p>
+    </form>
+
+    <form class="tarjeta" id="fInicial" novalidate hidden>
+      <div><h2>Configuración inicial</h2>
+        <p class="mut">Crea la cuenta de administrador. Escribe el código de 6 dígitos que aparece en la ventana negra del servidor (o en los registros de Render).</p></div>
+      <div id="eInicial" class="error" role="alert" hidden></div>
+      <div class="campo"><label for="codigo">Código del servidor</label>
+        <input class="entrada codigo" id="codigo" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required></div>
+      <div class="campo"><label for="iNombre">Tu nombre</label><input class="entrada" id="iNombre" autocomplete="name" required></div>
+      <div class="campo"><label for="iUsuario">Usuario</label><input class="entrada" id="iUsuario" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        <span class="ayuda">Con esto entrarás. Ej.: maricela o maricela@empresa.mx</span></div>
+      <div class="campo"><label for="iClave">Contraseña</label>
+        <div class="clave"><input class="entrada" id="iClave" type="password" autocomplete="new-password" required>
+          <button type="button" data-ver="iClave" aria-label="Mostrar contraseña"><svg class="i"><use href="#i-ojo"/></svg></button></div>
+        <span class="ayuda">Al menos 8 caracteres, con letras y números.</span></div>
+      <button class="btn pri grande" id="bInicial">Crear cuenta y entrar</button>
+    </form>
+  </section>
+</div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-chispa" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></symbol>
+  <symbol id="i-equipo" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c.6-3.4 3-5.4 6-5.4s5.4 2 6 5.4"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 14.6c2.3.2 4 1.9 4.5 4.6"/></symbol>
+  <symbol id="i-descargar" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-ojo" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-sol" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></symbol>
+  <symbol id="i-luna" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/></symbol>
+  <symbol id="i-auto" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20h7M12 16.5V20"/></symbol>
+</defs></svg>
+<script src="/static/entrar.js"></script>
+</body>
+</html>

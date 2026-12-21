@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b7a75">
+<title>Reportes</title>
+<script src="/static/tema.js"></script>
+<link rel="stylesheet" href="/static/ui.css">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div id="ondas" class="ondas" role="status" aria-live="polite">
+  <div class="centro">
+    <div class="gota"><i></i><i></i><i></i><b>R</b></div>
+    <div><div class="titulo">Reportes</div><div class="texto" id="ondasTexto">Preparando tu espacio…</div></div>
+    <div class="barra-carga"><span></span></div>
+  </div>
+  <div class="mar" aria-hidden="true">
+    <svg class="o1" viewBox="0 0 2880 200" preserveAspectRatio="none"><path d="M0 90C240 20 480 20 720 90S1200 160 1440 90 1920 20 2160 90 2640 160 2880 90V200H0Z"/></svg>
+    <svg class="o2" viewBox="0 0 2880 200" preserveAspectRatio="none"><path d="M0 110C240 60 480 60 720 110S1200 160 1440 110 1920 60 2160 110 2640 160 2880 110V200H0Z"/></svg>
+    <svg class="o3" viewBox="0 0 2880 200" preserveAspectRatio="none"><path d="M0 120C240 80 480 80 720 120S1200 160 1440 120 1920 80 2160 120 2640 160 2880 120V200H0Z"/></svg>
+  </div>
+</div>
+
+<div class="app">
+  <aside class="menu" aria-label="Menú principal">
+    <a class="logo" href="#inicio"><span>R</span>Reportes</a>
+    <nav id="nav"></nav>
+    <div class="menu-pie">
+      <a class="hoja-link" href="/hoja"><svg class="i"><use href="#i-hoja"/></svg>Vista de hoja de cálculo</a>
+      <div class="yo">
+        <span class="avatar" id="avatar"></span>
+        <div class="yo-txt"><b id="yoNombre"></b><span id="yoRol"></span></div>
+        <button class="icono" id="bTema" type="button" aria-label="Cambiar tema" title="Cambiar tema"></button>
+      </div>
+    </div>
+  </aside>
+
+  <header class="arriba">
+    <a class="logo" href="#inicio"><span>R</span></a>
+    <b id="tituloMovil">Reportes</b>
+    <button class="icono" id="bTemaMovil" type="button" aria-label="Cambiar tema"></button>
+    <a class="avatar chico" id="avatarMovil" href="#cuenta" aria-label="Mi cuenta"></a>
+  </header>
+
+  <main id="vista" tabindex="-1"></main>
+
+  <nav class="abajo" id="navAbajo" aria-label="Menú"></nav>
+</div>
+
+<div class="avisos" id="avisos" aria-live="polite"></div>
+<dialog id="dSiNo"><form method="dialog"><h2 id="snTit"></h2><p id="snTxt" class="mut"></p>
+  <div class="pie"><button value="no" class="btn sec">Cancelar</button><button value="si" class="btn pri" id="snSi">Sí</button></div></form></dialog>
+<div class="hoja-mas" id="mas" hidden><div class="hoja-mas-fondo" data-cerrar></div><div class="hoja-mas-caja" role="dialog" aria-label="Más opciones" id="masCaja"></div></div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-inicio" viewBox="0 0 24 24"><path d="M3.5 10.5L12 4l8.5 6.5V20a1 1 0 01-1 1H15v-6h-6v6H4.5a1 1 0 01-1-1z"/></symbol>
+  <symbol id="i-nuevo" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-reportes" viewBox="0 0 24 24"><path d="M4 13l2.5-7.5A2 2 0 018.4 4h7.2a2 2 0 011.9 1.5L20 13v5a2 2 0 01-2 2H6a2 2 0 01-2-2z"/><path d="M4 13h4.5l1.5 2.5h4L15.5 13H20"/></symbol>
+  <symbol id="i-descargar" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-equipo" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c.6-3.4 3-5.4 6-5.4s5.4 2 6 5.4"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 14.6c2.3.2 4 1.9 4.5 4.6"/></symbol>
+  <symbol id="i-cuenta" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20.5c.8-4 3.8-6.3 7.5-6.3s6.7 2.3 7.5 6.3"/></symbol>
+  <symbol id="i-hoja" viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 9.5h17M3.5 15h17M9.5 4v16"/></symbol>
+  <symbol id="i-salir" viewBox="0 0 24 24"><path d="M14 4h4a2 2 0 012 2v12a2 2 0 01-2 2h-4M10 16l-4-4 4-4M6 12h10"/></symbol>
+  <symbol id="i-mas" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></symbol>
+  <symbol id="i-sol" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></symbol>
+  <symbol id="i-luna" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/></symbol>
+  <symbol id="i-auto" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20h7M12 16.5V20"/></symbol>
+  <symbol id="i-buscar" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></symbol>
+  <symbol id="i-flecha" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-atras" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-reloj" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-alerta" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/></symbol>
+  <symbol id="i-chispa" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></symbol>
+  <symbol id="i-copiar" viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="12" rx="2"/><path d="M5 16V6a2 2 0 012-2h8"/></symbol>
+  <symbol id="i-lapiz" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.1 2.1 0 00-3-3L5 17z"/></symbol>
+  <symbol id="i-basura" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/></symbol>
+  <symbol id="i-llave-cand" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 018 0v2.5"/></symbol>
+  <!-- tipos de reporte -->
+  <symbol id="t-falta-garrafon" viewBox="0 0 24 24"><path d="M12 3.5c3.2 4 5.5 7.1 5.5 10a5.5 5.5 0 01-11 0c0-2.9 2.3-6 5.5-10z"/><path d="M9.5 14.5a2.5 2.5 0 002.5 2.5"/></symbol>
+  <symbol id="t-traslado" viewBox="0 0 24 24"><path d="M3 6.5h11v9H3zM14 9.5h3.5L21 13v2.5h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></symbol>
+  <symbol id="t-evento" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M8.5 14l2 2 4-4"/></symbol>
+  <symbol id="t-limpieza" viewBox="0 0 24 24"><path d="M14.5 3.5l-3 7M7 11h9l1.5 9.5h-12z"/><path d="M10 15v5.5M13.5 15v5.5"/></symbol>
+  <symbol id="t-mantenimiento" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 00-5.4 5.2L4 16.8 7.2 20l5.3-5.3a4 4 0 005.2-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></symbol>
+  <symbol id="t-seguridad" viewBox="0 0 24 24"><path d="M12 3l7.5 3v5.5c0 4.5-3.2 8-7.5 9.5-4.3-1.5-7.5-5-7.5-9.5V6z"/><path d="M9 12l2 2 4-4"/></symbol>
+  <symbol id="t-objeto-perdido" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M20 20l-5.2-5.2M10.5 8v3M10.5 13.5h.01"/></symbol>
+  <symbol id="t-otro" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="8.5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="15.5" cy="12" r="1"/></symbol>
+  <!-- canales -->
+  <symbol id="c-whatsapp" viewBox="0 0 24 24"><path d="M4 20l1.3-4A8 8 0 1112 20a8 8 0 01-3.9-1z"/><path d="M9 9.5c.3 2 2.2 4.2 4.5 5l1.2-1.2-1.7-.9-.7.6c-.9-.4-1.6-1.1-2-2l.6-.7-.9-1.7z"/></symbol>
+  <symbol id="c-correo" viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M3.5 7l8.5 6 8.5-6"/></symbol>
+  <symbol id="c-radio" viewBox="0 0 24 24"><rect x="7" y="8" width="10" height="13" rx="2"/><path d="M10 8V3M10 12h4M10 15.5h4"/></symbol>
+  <symbol id="c-en-persona" viewBox="0 0 24 24"><circle cx="12" cy="7.5" r="3.5"/><path d="M5 21c.6-4.4 3.4-7 7-7s6.4 2.6 7 7"/></symbol>
+  <symbol id="c-llamada" viewBox="0 0 24 24"><path d="M5 4h3.5l1.5 4-2 1.5a11 11 0 006.5 6.5L16 14l4 1.5V19a1.5 1.5 0 01-1.5 1.5A15.5 15.5 0 013.5 5.5 1.5 1.5 0 015 4z"/></symbol>
+  <symbol id="c-formulario" viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/></symbol>
+</defs></svg>
+<script src="/static/importar.js"></script>
+<script src="/static/ui.js"></script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+# paquetes y archivos que se generan solos
+*.zip
+__pycache__/
+.pytest_cache/
+.venv/
+# datos de cada instalación (nunca al repositorio)
+app/datos/reportes.db
+app/datos/respaldos/
+app/datos/informes/
+app/datos/bitacora.json
+app/datos/secreto.key
+# la red se entrena sola al arrancar o al construir la imagen de Docker
+app/datos/modelo.joblib
+app/datos/sinteticos.csv

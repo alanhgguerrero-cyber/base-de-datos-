@@ -1,0 +1,311 @@
+# Reportes IA: servidor web
+
+Un sistema web donde cada reporte que llega por correo, WhatsApp, radio o formulario se registra y clasifica solo. Cada persona entra con su cuenta (propia o la de su organización).
+
+- **La aplicación** (`/`) tiene un menú sencillo: Inicio, Nuevo reporte, Reportes, Descargar, Equipo y Mi cuenta.
+  - Al entrar aparece una animación de ondas mientras carga y una bienvenida con el resumen del día.
+  - **Nuevo reporte** es un formulario normal, sin cuadrícula: escribes qué pasó y la IA propone el tipo, el lugar, la persona y la urgencia; tú cambias lo que quieras con botones grandes.
+  - Cada reporte tiene su página con seguimiento paso a paso, datos editables, tiempos e historial.
+  - Temas **claro**, **oscuro** o **automático** (sigue al equipo), guardados en la cuenta de cada persona.
+- **Hoja de cálculo** (`/hoja`), para quien prefiera trabajar como en Excel: celdas, filtros, atajos de teclado (también con tema oscuro).
+
+```
+Mensaje ──► Red neuronal ──► Bucket ──► Autómata (estado) ──► SQLite ──► Pantalla sencilla / Hoja
+(correo, WhatsApp,  (tipo, área,     (Urgente,    (Por revisar → Pendiente        (se actualizan solas)
+ radio, formulario)  persona,         Logística…)  → En proceso → Atendido)
+                     prioridad)                                    │
+                                              Piloto automático ◄──┘  respaldos, informe diario,
+                                                                      aprendizaje con control de calidad
+```
+
+## Encenderlo en tu computadora
+
+**Lo más fácil: doble clic.**
+
+1. Instala **Python 3.12 o más nuevo** desde python.org.
+   - En Windows, marca **"Add Python to PATH"** al instalar.
+2. Descomprime el `.zip`. Dentro de la carpeta `app`, haz doble clic en:
+   - **Windows:** `Iniciar en Windows.bat`
+   - **Mac:** `Iniciar en Mac.command`. La primera vez, macOS puede decir que es de un desarrollador no identificado: haz **clic derecho → Abrir → Abrir**.
+3. **La primera vez** prepara todo solo (tarda unos minutos). Después abre el navegador en **http://localhost:8000**.
+4. **Configuración inicial** (solo la primera vez): en la ventana negra aparece un **código de 6 dígitos**. Escríbelo en la página, junto con tu nombre, usuario y contraseña: esa será la cuenta de administrador.
+5. **Para apagarlo,** cierra la ventana negra. Los reportes y las cuentas quedan guardados en la carpeta `datos/`.
+
+**Desde la terminal** (si lo prefieres):
+
+```bash
+pip install -r requirements.txt
+python -m uvicorn main:app --port 8000
+```
+
+En Mac, usa `python3` y `pip3`.
+
+- La primera vez, la hoja se llena con 30 reportes sintéticos. Con `SEMBRAR=0` arranca vacía.
+- Pruebas: `pip install -r requirements-dev.txt` y luego `python -m pytest -q` (62 pruebas).
+
+## Cuentas y permisos
+
+| Rol | Puede |
+|---|---|
+| **Equipo** | Registrar, confirmar, corregir y dar seguimiento a reportes; descargar; cambiar su nombre, tema y contraseña. |
+| **Administrador** | Todo lo anterior, más: agregar personas, cambiar roles, generar contraseñas nuevas, desactivar cuentas, eliminar reportes, reentrenar la red y usar el simulador. |
+
+- **Agregar a alguien:** *Equipo → Agregar persona*. El sistema genera una contraseña temporal (p. ej. `brisa-faro-482`) que se muestra **una sola vez**. La persona la cambia en *Mi cuenta*.
+- **Cada cambio queda con el nombre de quien lo hizo,** en el historial del reporte y en la hoja Historial del Excel.
+- **Seguridad:**
+  - las contraseñas se guardan cifradas con PBKDF2-SHA256, nunca en texto;
+  - la sesión vive en una cookie firmada que JavaScript no puede leer;
+  - tras 5 intentos fallidos, la cuenta y la dirección quedan bloqueadas 5 minutos;
+  - cambiar la contraseña o desactivar a alguien cierra sus otras sesiones;
+  - siempre queda al menos un administrador.
+
+### Cuenta institucional (Microsoft 365 o Google Workspace)
+
+Es opcional. Cuando se configura, en la pantalla de entrada aparece **"Entrar con tu cuenta de Microsoft"** (o de Google).
+- Quien entra con un correo de la organización por primera vez queda dado de alta con rol *Equipo*.
+- Con `ALTA_AUTOMATICA=0`, solo entra quien un administrador agregó antes con ese correo.
+
+**Microsoft 365 / Entra ID** (lo hace quien administra las cuentas de la organización):
+1. En portal.azure.com → *Microsoft Entra ID* → *Registros de aplicaciones* → *Nuevo registro*.
+2. Tipo de cuenta: *Solo cuentas de este directorio organizativo*.
+3. URI de redirección (Web): `https://TU-SERVIDOR/auth/microsoft/callback`.
+4. Copia el *Id. de aplicación (cliente)* en `MS_CLIENT_ID` y el *Id. de directorio (inquilino)* en `MS_TENANT`.
+5. En *Certificados y secretos* crea un secreto y cópialo en `MS_CLIENT_SECRET`.
+6. Pon `APP_URL=https://TU-SERVIDOR` y, si quieres, `DOMINIOS_PERMITIDOS=tuempresa.mx`.
+
+**Google Workspace:** en console.cloud.google.com → *APIs y servicios* → *Credenciales* → *ID de cliente de OAuth* (aplicación web), con la URI `https://TU-SERVIDOR/auth/google/callback`. Usa `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` y `GOOGLE_DOMINIO=tuempresa.mx`.
+
+**Qué se revisa al entrar:**
+- el emisor, la aplicación, la vigencia y un número de un solo uso (*nonce*);
+- el directorio de la organización, o el dominio en el caso de Google;
+- con Microsoft, que no sea una cuenta personal (Hotmail/Outlook.com).
+
+**Nota:** este flujo está probado con pruebas automáticas que simulan al proveedor, pero no contra un directorio real de Microsoft o Google. Haz una prueba al configurarlo.
+
+## Piloto automático: lo que el servidor hace solo
+
+Se enciende con el servidor y revisa cada minuto. No hay que hacer nada:
+
+| Qué | Cuándo | Dónde queda |
+|---|---|---|
+| **Respaldo** de la base de datos | Una vez al día | `datos/respaldos/`. Guarda los últimos 14 días. |
+| **Informe del día** en Excel completo | A las 20:00. Si el servidor estaba apagado a esa hora, lo genera al encender. | `datos/informes/`. Se descarga desde la pantalla sencilla, en "Informes diarios guardados". |
+| **Aprender** de las correcciones del equipo | Al juntar 15 correcciones nuevas | La red nueva **solo reemplaza a la actual si es igual o más exacta** en los mensajes de prueba; si no, se conserva la anterior. |
+| **Vigilar tiempos** | Siempre | Marca "Ya pasó su tiempo" en los reportes abiertos que excedieron su tiempo objetivo. |
+| **Recuperarse** | Al arrancar | Si el archivo de la red está dañado, usa el original o reentrena solo. |
+
+Todo queda anotado en "Lo que el sistema hizo solo", en la pantalla sencilla.
+
+**Tiempos objetivo** (ajústalos en `sistema/catalogos.py`, `TIEMPO_OBJETIVO_MIN`):
+- prioridad alta: 1 hora;
+- prioridad media: 8 horas;
+- prioridad baja: 3 días.
+
+## El Excel que se descarga
+
+En la pantalla sencilla: **Descargar Excel**, eliges el periodo (hoy, ayer, 7 días, 30 días, todo o un rango de fechas) y el formato. El Excel trae:
+
+| Hoja | Contenido |
+|---|---|
+| **Resumen** | 8 indicadores, un resumen escrito en palabras, tablas por tipo, área, persona, bucket, prioridad, canal, estado y día, y 4 gráficas. Las cifras son **fórmulas** sobre la hoja Reportes: si corriges algo en Excel, se recalculan. |
+| **Reportes** | Todos los reportes con 21 columnas, incluidos el inicio de atención, la hora en que se atendió, los minutos para resolver, el tiempo objetivo y si fue a tiempo. Tiene filtros y colores. |
+| **Pendientes** | Lo que falta, ordenado por urgencia, listo para imprimir en horizontal. |
+| **Historial** | Cada cambio de estado: cuándo, de qué a qué y quién. |
+| **Reglas** | Buckets, tiempos objetivo, estados y significado de los colores. |
+| **Acerca de la IA** | Cómo se clasificó y qué tan exacta es la red. |
+
+**¿Por qué el Excel no lo hace una red neuronal?**
+- Una red neuronal es buena para *entender* mensajes escritos de mil formas; por eso es la que clasifica.
+- Un informe necesita números exactos. Si una red neuronal generara el Excel, podría equivocarse en una cifra sin que nadie lo note.
+- Por eso el archivo se arma con código (openpyxl) y fórmulas, y el resumen escrito sale de los números reales.
+- La red neuronal sí aparece en el Excel: llena el tipo, el área, la persona y la prioridad, y su nivel de confianza.
+
+## Qué hace cada parte
+
+| Parte | Archivo | Resumen |
+|---|---|---|
+| Datos sintéticos | `sistema/sintetico.py` | Genera 8,000 mensajes etiquetados con abreviaturas ("expla central", "P1"), apodos (Chayo, Mari, Les), saludos, firmas, sin acentos y con errores de dedo. No usa datos de personas reales. |
+| Red neuronal | `sistema/modelo.py` | TF-IDF de n-gramas de caracteres (aguanta errores de dedo) más TF-IDF de palabras, luego un **perceptrón multicapa** (64 neuronas ReLU) y un softmax. Una red por campo. |
+| Autómata | `sistema/automata.py` | Máquina de estados finitos del ciclo de vida. Solo pasan las transiciones permitidas y cada cambio queda en el historial. |
+| Buckets | `sistema/catalogos.py` | Reglas de enrutamiento: Urgente, Revisión manual, Logística, Eventos, Instalaciones, Objetos perdidos. |
+| Motor | `sistema/servicio.py` | Une todo y guarda las correcciones humanas. Incluye el simulador de entrada automática. |
+| Piloto automático | `sistema/piloto.py` | Respaldos, informe diario, aprendizaje con control de calidad y vigilancia de tiempos. |
+| Analítica | `sistema/analitica.py` | Tiempos de atención, vencimientos, periodos y el resumen escrito. |
+| Excel completo | `sistema/excel.py` | El libro de 6 hojas descrito arriba. |
+| Importación | `sistema/importar.py` | Lee Excel o CSV, reconoce columnas, vista previa, continuar o tabla nueva. |
+| Exportación | `sistema/exportar.py` | CSV (Excel lo abre con acentos correctos), Excel (con formato y una hoja Resumen con fórmulas vivas), Word, PDF y JSON. |
+| Servidor | `main.py` | FastAPI. Documentación interactiva de la API en `/api/docs`. |
+| Cuentas | `sistema/cuentas.py` | Usuarios, contraseñas, sesiones, bloqueo por intentos e inicio institucional (OpenID Connect). |
+| Aplicación | `static/index.html`, `ui.js`, `app.css` | Menú, inicio, formulario, reportes, detalle, descargas, equipo y cuenta. |
+| Entrada | `static/entrar.html`, `entrar.js` | Bienvenida, inicio de sesión y configuración inicial. |
+| Diseño y temas | `static/ui.css`, `tema.js` | Colores claro/oscuro, componentes y animaciones (ondas, transiciones). Respeta la opción del sistema de "reducir movimiento". |
+| Hoja de cálculo | `static/hoja.html`, `app.js`, `importar.js` | Todo editable, atajos de Excel, pegar desde Excel, fila nueva, tablas por día, arrastrar archivos y ayuda de atajos (F1). |
+
+### Resultados medidos (último entrenamiento)
+
+- **En la prueba sintética** (15% apartado): tipo 100%, área 96%, persona 100%, prioridad 99%.
+- **En 20 mensajes escritos a mano que la red nunca vio:** tipo 95%, área 100%, persona 100%.
+  - El único error es un mensaje que mezcla dos reportes ("falta garrafón… y además el aire no prende").
+- **Sobre estas cifras:** ambos conjuntos los escribimos nosotros, no tu equipo, así que todavía no miden el desempeño con mensajes reales. Esa cifra sale cuando el equipo corrige filas: cada corrección se usa en el siguiente entrenamiento.
+
+### El autómata
+
+| Desde | Evento | Hacia |
+|---|---|---|
+| (mensaje nuevo) | IA segura / IA dudosa | Pendiente / Por revisar |
+| Por revisar | confirmar o corregir | Pendiente |
+| Pendiente | iniciar | En proceso |
+| En proceso | terminar / pausar | Atendido / Pendiente |
+| Atendido o Cancelado | reabrir | Pendiente |
+| Por revisar, Pendiente, En proceso | cancelar | Cancelado |
+
+Si alguien intenta saltarse un paso (por ejemplo, de "Por revisar" directo a "Atendido"), el servidor lo rechaza y explica qué sí se puede hacer.
+
+### Aprende de las correcciones
+
+Cuando alguien corrige el tipo, el área, la persona o la prioridad, o confirma una clasificación, la corrección se guarda. El piloto automático reentrena solo al juntar 15 correcciones; también se puede forzar en la hoja con **IA → Reentrenar red**. Cada corrección cuenta como 8 ejemplos, y la red nueva solo se usa si es igual o más exacta que la anterior.
+
+## La hoja de cálculo (`/hoja`)
+
+Funciona como Excel. Pulsa **F1** (o el botón **?**) para ver todos los atajos, con un buscador.
+
+### Todo se puede editar
+
+| Columna | Cómo se edita |
+|---|---|
+| Fecha/hora | Se escribe, p. ej. `21/12/2026 14:30`. **Ctrl+;** pone la fecha de hoy. |
+| Canal, Tipo, Área, Persona, Prioridad, Bucket, Revisar | Lista de opciones: **Alt+↓**, o empezar a escribir para filtrarla. |
+| Estado | Se puede elegir cualquier estado alcanzable. El autómata registra cada paso intermedio (p. ej. *Pendiente → En proceso → Atendido*). |
+| Mensaje, Remitente | Texto libre. |
+| Tabla | Mueve el reporte a otra tabla (también con clic derecho → *Mover a la tabla…*). |
+| ID y Confianza IA | Los pone el sistema; no se cambian. |
+
+- **Fila nueva:** la última fila, marcada con `*`. Escribe el mensaje y pulsa Enter: se crea el reporte, y la IA llena lo que no hayas puesto.
+- **Pegar desde Excel:** copia varias filas en Excel y pégalas (**Ctrl+V**) sobre la fila `*`. Se crean todos esos reportes de una vez.
+
+### Atajos principales (iguales a Excel)
+
+| Para… | Atajo |
+|---|---|
+| Copiar, cortar, pegar | **Ctrl+C**, **Ctrl+X**, **Ctrl+V**. Lo copiado se pega en Excel en columnas. |
+| Deshacer, rehacer | **Ctrl+Z**, **Ctrl+Y** |
+| Llenar hacia abajo | **Ctrl+D** |
+| Mismo valor en varias celdas | Selecciónalas, escribe y pulsa **Ctrl+Enter** |
+| Borrar el contenido | **Supr** |
+| Seleccionar columna, fila, todo | **Ctrl+Espacio**, **Shift+Espacio**, **Ctrl+A** |
+| Moverse | Flechas, **Tab**, **Enter**, **Ctrl+flecha**, **Ctrl+Inicio/Fin**, **Re Pág/Av Pág** |
+| Buscar, reemplazar | **Ctrl+F**, **Ctrl+H** |
+| Filtros | **Ctrl+Shift+L**, o la flecha ▾ de cada encabezado |
+| Fila nueva, eliminar filas | **Ctrl + +**, **Ctrl + −** |
+| Tabla nueva | **Shift+F11** |
+| Cambiar de tabla | **Ctrl+Re Pág / Ctrl+Av Pág** |
+| Abrir un Excel, imprimir | **Ctrl+O**, **Ctrl+P** |
+| Guardar | **Ctrl+S**: no hace falta, todo se guarda solo |
+| Menú de la celda | Clic derecho o **Shift+F10** |
+| Ajustar el ancho de una columna | Doble clic en el borde de la letra |
+
+### Hojas de cada cuenta y proyectos
+
+Como en un libro de Excel, cada hoja tiene su pestaña abajo, agrupada así:
+
+| Grupo | Qué es | Quién la cambia |
+|---|---|---|
+| **Mis hojas** | Tus hojas independientes. «Hoja de Alan» se crea sola; con **+** o **Shift+F11** haces más (p. ej. «Turno noche»). Lo que registras a mano y los Excel que subes como hoja nueva quedan aquí. | Tú y los administradores |
+| **Entrada del área** | Una hoja compartida por día. Aquí llega todo lo automático: correo, WhatsApp, Make.com y la entrada sintética. | Todo el equipo |
+| **Del equipo** | Las hojas de los demás, con las iniciales de su dueño y un candado. | Solo su dueño y los administradores; tú las ves, copias y descargas |
+| **Proyectos** | Varias hojas juntas en una sola tabla. | Quien lo creó y los administradores; cada fila sigue las reglas de su hoja |
+
+- **Todos ven todo:** las filas que no puedes cambiar se ven en gris, y el sistema avisa si intentas editarlas. Las reglas también se aplican en el servidor, no solo en la pantalla.
+- **Para quedarte un reporte de la Entrada,** cambia su columna **Hoja** a una tuya, o usa clic derecho → *Mover a la hoja…*.
+- **Juntar hojas en un proyecto:** pestaña **Vista → Juntar hojas**, el **+** → *Proyecto nuevo*, o clic derecho en una hoja → *Agregar a un proyecto*.
+  - Las hojas no se copian ni se mueven: el proyecto solo las muestra juntas.
+  - Borrar un proyecto no borra sus hojas.
+- **Descargar un proyecto** da un solo Excel (`Proyecto_Cierre-de-ano_2026-12-21.xlsx`) con la columna **Hoja** y, en el Resumen, la tabla «Reportes por hoja».
+- **Bases anteriores:** las tablas de días anteriores pasan a ser hojas compartidas de la Entrada.
+
+### Descargas con la fecha en el nombre
+
+Las fechas van como `AAAA-MM-DD`, así los archivos quedan en orden en cualquier carpeta:
+
+| Qué | Nombre del archivo |
+|---|---|
+| Hoy | `Reportes_2026-12-21.xlsx` |
+| Ayer | `Reportes_2026-12-20.xlsx` |
+| Últimos 7 días | `Reportes_semana_2026-12-15_al_2026-12-21.xlsx` |
+| Últimos 30 días | `Reportes_30-dias_2026-11-22_al_2026-12-21.xlsx` |
+| Todo | `Reportes_total_al_2026-12-21.xlsx` |
+| Una hoja | `Reportes_2026-12-21.xlsx`, o `Reportes_2026-12-21_Turno-noche.xlsx` si tiene nombre propio |
+| Un proyecto | `Proyecto_Cierre-de-ano_2026-12-21.xlsx` |
+| Fechas elegidas | `Reportes_2026-12-01_al_2026-12-10.xlsx` |
+
+### Continuar con un Excel descargado
+
+Arrastra el archivo (`.xlsx` o `.csv`) a la hoja o a la página **Descargar**, o usa **Archivo → Abrir archivo** (**Ctrl+O**).
+
+- **Qué hace el sistema:** reconoce las columnas por su nombre ("Mensaje", "Área", "Fecha/hora"…), así que sirve también con tablas hechas a mano.
+- **Antes de importar:** muestra cuántas filas ya existen y cuántas son nuevas.
+- **Te deja elegir:**
+  - **Continuar con esa tabla:** las filas que ya existen (mismo ID y mismo mensaje) se **actualizan** con lo que cambiaste en Excel; las nuevas se agregan. El historial dice "(desde Excel)".
+  - **Agregar a la tabla abierta.**
+  - **Crear una hoja nueva tuya** con todas las filas: así cada Excel queda como su propia hoja independiente.
+
+## Conectar los canales reales
+
+| Canal | Cómo |
+|---|---|
+| Gmail, Forms o cualquier otro | En Make.com: *HTTP → Make a request*. Método **POST** a `https://TU-SERVIDOR/api/mensajes`, cuerpo JSON `{"texto": "...", "canal": "Correo", "remitente": "..."}`, encabezado `X-Token: <APP_TOKEN_ENTRADA>`. |
+| WhatsApp Business (Meta) | URL del webhook `https://TU-SERVIDOR/api/webhook/whatsapp`, token de verificación = `WHATSAPP_VERIFY_TOKEN`. Lee los mensajes de texto y los registra solo. |
+| Radio o en persona | Botón **Nuevo reporte** en la hoja. |
+
+## Ponerlo en la nube (Render)
+
+Así el sistema queda encendido siempre, con una dirección `https://…` a la que entra todo el equipo, sin depender de tu computadora. El proyecto ya trae `render.yaml`, que le dice a Render cómo armarlo todo.
+
+1. **Sube el código a GitHub,** en un repositorio privado.
+2. Entra a **render.com** e inicia sesión con tu cuenta de GitHub.
+3. **New → Blueprint** → elige el repositorio. Render lee `render.yaml` solo.
+4. Render te pide algunos valores:
+   - **APP_CODIGO_INICIAL:** 6 dígitos que tú eliges; con ellos crearás la cuenta de administrador.
+   - Los de la cuenta institucional (`APP_URL`, `MS_…`) son opcionales; puedes dejarlos vacíos por ahora.
+5. **Apply.** La primera vez tarda unos 5 minutos: instala todo y entrena la red. Al terminar te da una dirección como `https://reportes-ia.onrender.com`.
+6. **Ábrela** y haz la configuración inicial con tu código. Después agrega a tu equipo en *Equipo*.
+7. **Token para Make.com:** en Render → *Environment* está `APP_TOKEN_ENTRADA`, que Render generó solo. Ese es el valor del encabezado `X-Token` en Make.com.
+
+**Costo aproximado** (confírmalo en render.com/pricing): el plan *Starter* cuesta unos 7 USD al mes, más el disco de 1 GB, que cuesta centavos.
+- **No uses el plan gratis:** ese no tiene disco, así que los reportes se borrarían cada vez que el servicio se reinicia, y además se duerme tras 15 minutos sin uso.
+
+**El piloto automático también trabaja en Render.** Los respaldos, los informes diarios y la bitácora se guardan en el disco `/datos`.
+
+**Cada vez que cambies el código** y lo subas a GitHub, Render lo actualiza solo. Los reportes y la red reentrenada viven en el disco `/datos`, así que no se pierden.
+
+### Variables de entorno
+
+| Variable | Para qué |
+|---|---|
+| `APP_CODIGO_INICIAL` | Código para crear la cuenta de administrador. Si no se define, se genera uno y se muestra en la ventana o en los registros. |
+| `APP_SECRETO` | Clave para firmar sesiones. Si no se define, se crea `datos/secreto.key`. |
+| `APP_URL`, `MS_CLIENT_ID`, `MS_CLIENT_SECRET`, `MS_TENANT`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_DOMINIO`, `DOMINIOS_PERMITIDOS`, `ALTA_AUTOMATICA` | Cuenta institucional (ver arriba). |
+| `APP_TOKEN_ENTRADA` | Protege `/api/mensajes` (Make.com). |
+| `WHATSAPP_VERIFY_TOKEN` | Activa el webhook de WhatsApp. |
+| `APP_DB`, `APP_MODELO` | Dónde se guardan la base de datos y la red reentrenada. |
+
+### Otra opción: Docker en cualquier servidor
+
+```bash
+docker build -t reportes-ia .
+docker run -d -p 8000:8000 -v reportes-datos:/datos \
+  -e APP_MODELO=/datos/modelo.joblib -e APP_CODIGO_INICIAL=123456 \
+  -e APP_TOKEN_ENTRADA='un-token-largo' reportes-ia
+```
+
+**Usa siempre HTTPS** (Render lo incluye), para que las contraseñas y la sesión viajen cifradas.
+
+**Límites de esta versión:**
+- Para recuperar una contraseña olvidada, un administrador genera una nueva; no hay recuperación por correo.
+- SQLite alcanza para un equipo. Si hay muchas personas usándolo al mismo tiempo, convendría pasar a PostgreSQL.
+
+## Agregar áreas, personas o tipos
+
+1. `sistema/catalogos.py`: agrega el valor.
+2. `sistema/sintetico.py`: agrega cómo lo escribe la gente (`FORMAS_AREA`, `FORMAS_PERSONA` o plantillas en `PLANTILLAS`).
+3. `python -m sistema.modelo` para reentrenar, y reinicia el servidor.

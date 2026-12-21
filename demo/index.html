@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo reportes automáticos</title>
+<meta name="claude:search" content="Demostración interactiva de un proceso que registra reportes de trabajo de forma automática. Los mensajes de correo, WhatsApp y radio pasan por una IA que los clasifica por tipo, área y persona, y aparecen como filas en una tabla tipo Excel. Incluye un cuadro para escribir un reporte propio, un resumen por tipo y área, y una comparación antes y después.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Spectral:wght@500&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0d0e18);--ink:light-dark(#14110f,#ecebf2);--mut:light-dark(#5d6270,#9aa0ae);
+--blue:light-dark(#1d2bd8,#8d97ff);--deep:light-dark(#1d2bd8,#161a6e);--line:light-dark(#e3e5ea,#262838);
+--soft:light-dark(#f4f5f8,#151726);--warn:light-dark(#fce4d6,#4a2a17);--ok:light-dark(#e2efda,#1c3822);
+--red:light-dark(#c00000,#ff8080);--wa:light-dark(#1f7a45,#6fd59b);--radio:light-dark(#a8530c,#f2a65a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Spectral,Georgia,serif;font-weight:500;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,52px)}h2{font-size:clamp(24px,3vw,32px);margin-bottom:6px}
+p{margin:0}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+.top{background:var(--deep);color:#fff}
+.top p{max-width:62ch;opacity:.9;margin-top:12px;font-size:17px}
+.flow{display:grid;grid-template-columns:minmax(0,1.3fr) auto minmax(0,1fr) auto minmax(0,1.3fr);gap:12px;align-items:center;margin-top:28px}
+.node{border:1px solid rgba(255,255,255,.35);border-radius:14px;padding:16px;transition:background .3s,border-color .3s}
+.node b{display:block;font-size:18px}
+.node span{font-size:14px;opacity:.85}
+.node.on{background:rgba(255,255,255,.16);border-color:#fff}
+.arr{font-size:26px;opacity:.7}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.top .chips i{font-style:normal;font-size:13px;border:1px solid rgba(255,255,255,.4);border-radius:99px;padding:2px 9px}
+@media(max-width:700px){.flow{grid-template-columns:1fr}.arr{transform:rotate(90deg);justify-self:center;line-height:1}}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:24px}
+button{font:600 16px Inter,sans-serif;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+.top button{background:#fff;color:#1d2bd8;border:0}
+.top button.ghost{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.5)}
+#mode{font-size:14px;opacity:.9}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+@media(max-width:820px){.grid{grid-template-columns:1fr}}
+.lbl{font-size:14px;color:var(--mut);margin-bottom:10px}
+.msg{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:8px;transition:opacity .4s,border-color .3s}
+.msg.done{opacity:.4}.msg.cur{border-color:var(--blue);box-shadow:0 0 0 2px var(--blue)}
+.msg small{display:block;color:var(--mut);font-size:13px;margin-bottom:2px}
+.msg p{white-space:pre-line}
+.ch{font-weight:600}.ch.Correo{color:var(--blue)}.ch.WhatsApp{color:var(--wa)}.ch.Radio{color:var(--radio)}.ch.persona{color:var(--mut)}
+.ai{background:var(--soft);border-radius:16px;padding:20px;position:sticky;top:16px}
+.ai .q{font-style:italic;color:var(--mut);min-height:3em;white-space:pre-line}
+.f{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:8px;padding:9px 0;border-bottom:1px solid var(--line);opacity:.25;transition:opacity .3s}
+.f.on{opacity:1}.f span{color:var(--mut);font-size:14px}.f b{font-weight:600}
+#src{font-size:13px;color:var(--mut);margin-top:12px}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
+table{border-collapse:collapse;width:100%;min-width:1080px;font-size:14px}
+th{background:var(--deep);color:#fff;text-align:left;font-weight:600;padding:10px;position:sticky;top:0}
+td{padding:9px 10px;border-top:1px solid var(--line);vertical-align:top}
+tr.rev td{background:var(--warn)}tr.ok td{background:var(--ok)}
+tr.new td{animation:fl 1.2s}
+@keyframes fl{from{background:light-dark(#c9ceff,#2a2f8a)}}
+td.alta{color:var(--red);font-weight:600}
+td.msgc{max-width:280px}
+.est{min-height:32px;padding:0 10px;font-size:13px;border-radius:99px}
+.empty td{color:var(--mut);text-align:center;padding:28px}
+.leg{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;color:var(--mut);margin-top:10px}
+.leg i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+.try{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end}
+@media(max-width:700px){.try{grid-template-columns:1fr}}
+textarea,select{font:16px Inter,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;width:100%}
+textarea{min-height:92px;resize:vertical}
+select{min-height:44px;margin-bottom:10px}
+.try button.p{background:var(--blue);color:light-dark(#fff,#0d0e18);border:0}
+.ideas{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.ideas button{font-weight:400;font-size:14px;min-height:36px;border-radius:99px}
+.kpi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:18px 0 28px}
+.kpi div{border-top:3px solid var(--line);padding-top:8px}
+.kpi b{display:block;font-family:Spectral,serif;font-weight:500;font-size:clamp(36px,5vw,52px);line-height:1}
+.kpi div:nth-child(2){border-color:#e08a4f}.kpi div:nth-child(3){border-color:var(--red)}
+.kpi span{color:var(--mut);font-size:14px}
+.row{display:grid;grid-template-columns:9.5em minmax(0,1fr) 2em;gap:10px;align-items:center;margin:6px 0;font-size:15px}
+.row .t{height:14px;background:var(--soft);border-radius:4px;overflow:hidden}
+.row .t i{display:block;height:100%;background:var(--blue);transition:width .5s}
+.row em{font-style:normal;text-align:right;font-weight:600}
+.ba{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;margin-top:18px}
+@media(max-width:700px){.ba{grid-template-columns:1fr}}
+.ba>div{border-radius:16px;padding:22px}
+.ba .a{background:var(--soft)}.ba .d{background:var(--deep);color:#fff}
+.ba h3{margin:0 0 10px;font-size:19px}
+.ba ol{margin:0;padding-left:1.2em}.ba li{margin:6px 0}
+.need{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin-top:18px}
+.need div{border-top:1px solid var(--line);padding-top:10px}
+.need b{display:block}.need span{color:var(--mut);font-size:15px}
+.note{font-size:13px;color:var(--mut);margin-top:24px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+
+<header class="band top"><div class="in">
+  <h1>Reportes que se registran solos</h1>
+  <p>Cada correo, WhatsApp o aviso por radio lo lee una IA, que decide el tipo de reporte, el área y la persona, y lo escribe en el Excel. El equipo solo revisa lo que la IA marca en naranja.</p>
+  <div class="flow" aria-label="Flujo del proceso">
+    <div class="node" id="n1"><b>1. Llega el mensaje</b><span>Sin cambiar cómo trabajan hoy</span>
+      <div class="chips"><i>Correo</i><i>WhatsApp</i><i>Radio</i><i>En persona</i></div></div>
+    <div class="arr">→</div>
+    <div class="node" id="n2"><b>2. La IA lo clasifica</b><span>Tipo, área, persona, prioridad y resumen</span></div>
+    <div class="arr">→</div>
+    <div class="node" id="n3"><b>3. Queda en el Excel</b><span>Una fila nueva en OneDrive, con su estado de seguimiento</span></div>
+  </div>
+  <div class="bar">
+    <button id="one">Procesar siguiente mensaje</button>
+    <button id="all" class="ghost">Procesar todos</button>
+    <button id="reset" class="ghost">Reiniciar</button>
+    <span id="mode">Comprobando IA…</span>
+  </div>
+</div></header>
+
+<section class="band"><div class="in grid">
+  <div>
+    <div class="lbl">Bandeja de entrada del área (mensajes de ejemplo)</div>
+    <div id="inbox"></div>
+  </div>
+  <div>
+    <div class="ai" aria-live="polite">
+      <div class="lbl">Lo que la IA está leyendo</div>
+      <p class="q" id="q">Pulsa “Procesar siguiente mensaje”.</p>
+      <div id="fields"></div>
+      <p id="src"></p>
+    </div>
+  </div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="in">
+  <h2>El Excel se llena solo</h2>
+  <p class="lbl">La misma tabla que tendrán en OneDrive. Toca el estado de una fila para cambiarlo.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Fecha/hora</th><th>Canal</th><th>Mensaje original</th><th>Tipo de reporte</th><th>Área</th><th>Persona</th><th>Prioridad</th><th>Resumen</th><th>Revisar</th><th>Estado</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table></div>
+  <div class="leg"><span><i style="background:var(--warn)"></i>La IA pide que una persona revise</span><span><i style="background:var(--ok)"></i>Atendido</span><span style="color:var(--red);font-weight:600">Prioridad alta</span></div>
+</div></section>
+
+<section class="band" style="background:var(--soft)"><div class="in">
+  <h2>Prueba con un reporte tuyo</h2>
+  <p class="lbl">Escríbelo como llegaría de verdad, con abreviaturas y todo.</p>
+  <div class="try">
+    <textarea id="draft" placeholder="Ej.: Soy Leslie, en la expla H se cayó una lona y hay que levantarla ya"></textarea>
+    <div>
+      <select id="canal" aria-label="Canal"><option>WhatsApp</option><option>Correo</option><option>Radio</option><option>En persona</option></select>
+      <button id="send" class="p">Clasificar y registrar</button>
+    </div>
+  </div>
+  <div class="ideas" id="ideas"></div>
+</div></section>
+
+<section class="band"><div class="in">
+  <h2>Resumen al momento</h2>
+  <div class="kpi">
+    <div><b id="k1">0</b><span>reportes registrados</span></div>
+    <div><b id="k2">0</b><span>por revisar</span></div>
+    <div><b id="k3">0</b><span>con prioridad alta</span></div>
+  </div>
+  <div class="grid">
+    <div><div class="lbl">Por tipo de reporte</div><div id="byT"></div></div>
+    <div><div class="lbl">Por área</div><div id="byA"></div></div>
+  </div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="in">
+  <h2>Qué cambia para el equipo</h2>
+  <div class="ba">
+    <div class="a"><h3>Hoy, con cada reporte</h3><ol>
+      <li>Leer el correo, el WhatsApp o atender el radio</li>
+      <li>Abrir el Excel</li>
+      <li>Decidir el tipo, el área y quién lo reporta</li>
+      <li>Escribir la fila a mano, con el riesgo de que se olvide o se escriba distinto</li></ol></div>
+    <div class="d"><h3>Con la mejora</h3><ol>
+      <li>El correo y el WhatsApp entran solos; el radio se anota en un formulario de una pregunta</li>
+      <li>La IA llena tipo, área, persona, prioridad y resumen en segundos</li>
+      <li>Todos los nombres salen iguales, así que el resumen se puede contar y filtrar</li>
+      <li>La persona solo revisa las filas naranjas y actualiza el estado</li></ol></div>
+  </div>
+  <div class="need">
+    <div><b>Excel en OneDrive</b><span>El archivo que ya usan, con columnas fijas y listas de áreas, personas y tipos.</span></div>
+    <div><b>Make.com</b><span>Conecta Gmail, el formulario y WhatsApp con el Excel. Plan gratis para probar; con más volumen, aprox. 10 USD al mes.</span></div>
+    <div><b>IA (Claude)</b><span>Clasifica cada mensaje. Cuesta aprox. menos de un centavo de dólar por reporte.</span></div>
+    <div><b>Llamadas, después</b><span>Con un conmutador que transcriba, entran al mismo flujo.</span></div>
+  </div>
+  <p class="note">Mensajes, nombres y áreas de esta página son ejemplos para la demostración. Precios aproximados, a confirmar con los planes vigentes.</p>
+</div></section>
+
+<script>
+{
+const T=["Falta garrafón","Traslado","Evento","Limpieza","Mantenimiento","Seguridad","Objeto perdido","Otro"];
+const A=["H","Explanada Central","Explanada H","Puerta 1","Sin especificar"];
+const P=["Maricela","Rosario","Leslie","Sofi","Sin especificar"];
+const PR=["Alta","Media","Baja"];
+const EST=["Pendiente","En proceso","Atendido"];
+const R=(t,a,p,pr,s,v)=>({tipo:t,area:a,persona:p,prioridad:pr,resumen:s,revisar:v});
+const INBOX=[
+ {canal:"Correo",de:"Rosario",texto:"Asunto: Falta agua\nHola, en la expla central ya no hay agua, falta un garrafón. Saludos, Rosario",r:R("Falta garrafón","Explanada Central","Rosario","Media","Cambiar garrafón de agua en Explanada Central","No")},
+ {canal:"WhatsApp",de:"+52 55 5555 0142",texto:"Necesitamos traslado de sillas de puerta 1 al H para las 12",r:R("Traslado","Puerta 1","Sin especificar","Alta","Trasladar sillas de Puerta 1 a H antes de las 12:00","Sí")},
+ {canal:"Radio",de:"Anotado por recepción",texto:"Leslie reporta que en el H se acabó el garrafón del segundo piso",r:R("Falta garrafón","H","Leslie","Media","Reponer garrafón en el segundo piso del H","No")},
+ {canal:"Correo",de:"Maricela",texto:"Asunto: Evento mañana\nMañana hay evento en la explanada H a las 10, necesitamos 50 sillas y un templete. Maricela",r:R("Evento","Explanada H","Maricela","Media","Montar 50 sillas y templete en Explanada H mañana 10:00","No")},
+ {canal:"WhatsApp",de:"Sofi",texto:"hay una persona sospechosa en puerta 1, urge que vaya alguien",r:R("Seguridad","Puerta 1","Sofi","Alta","Enviar a alguien a Puerta 1 por persona sospechosa","No")},
+ {canal:"En persona",de:"Anotado por recepción",texto:"Se rompió la llave del lavabo en los baños del H, está tirando agua",r:R("Mantenimiento","H","Sin especificar","Alta","Reparar fuga en la llave del lavabo, baños del H","Sí")},
+ {canal:"Radio",de:"Anotado por recepción",texto:"Rosario dice que se derramó café en la central, que manden a limpiar",r:R("Limpieza","Explanada Central","Rosario","Media","Limpiar derrame de café en Explanada Central","No")},
+ {canal:"WhatsApp",de:"+52 55 5555 0187",texto:"Ya no hay agua",r:R("Falta garrafón","Sin especificar","Sin especificar","Media","Falta agua; confirmar en qué lugar","Sí")}
+];
+const IDEAS=["Soy Leslie, en la expla H se cayó una lona y hay que levantarla ya","Encontraron unas llaves en puerta 1, las tiene Sofi","Maricela: el viernes hay ceremonia en la explanada central, ocupamos sonido","Hay mucha basura en el H"];
+
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const slow=!matchMedia("(prefers-reduced-motion: reduce)").matches;
+const wait=ms=>new Promise(r=>setTimeout(r,slow?ms:0));
+let S=null,busy=false,state={i:0,rows:[],draft:"",canal:"WhatsApp"};
+
+const PROMPT=m=>`Eres el asistente que registra los reportes del área de atención. Clasifica el mensaje.
+Responde SOLO con un objeto JSON válido, sin texto extra.
+tipo (uno de): ${T.join(" | ")}. Pistas: Falta garrafón = falta agua o garrafón; Traslado = mover personas, mobiliario o material; Evento = montaje o apoyo a evento, reunión o ceremonia; Limpieza = basura, derrames, baños sucios; Mantenimiento = algo descompuesto o roto; Seguridad = persona sospechosa, pelea, emergencia, niño perdido; Objeto perdido = algo perdido o encontrado; Otro = nada de lo anterior.
+area (uno de): ${A.join(" | ")}. Pistas: "la H", "el H", edificio H = H; "expla central", "la central" = Explanada Central; "expla H", explanada del H = Explanada H; "P1", puerta uno = Puerta 1. Si no se dice, Sin especificar.
+persona que reporta (no a quien se menciona), uno de: ${P.join(" | ")}. Sofía = Sofi. Si no se identifica, Sin especificar.
+prioridad: Alta (urgente, seguridad, fuga, hora límite cercana, "ya", "ahorita") | Media (hoy) | Baja (aviso o para otro día).
+Si un traslado menciona dos lugares, area es el origen.
+revisar = "Sí" si tipo es Otro, área o persona es Sin especificar, o el texto es ambiguo; si no, "No".
+resumen: frase corta (máx. 15 palabras) de qué hacer y dónde.
+Formato: {"tipo":"","area":"","persona":"","prioridad":"","resumen":"","revisar":""}
+
+Canal: ${m.canal}
+${m.canal==="Correo"?"Remitente: "+m.de+"\n":""}Mensaje:
+${m.texto}`;
+
+function rules(t){
+  const x=t.toLowerCase();
+  const pick=(l,d)=>{for(const [re,v] of l) if(re.test(x)) return v; return d};
+  const tipo=pick([[/sospech|pelea|pleito|robo|emergencia|niñ[oa] perdid|se perdió un niñ/,"Seguridad"],[/garraf|no hay agua|sin agua/,"Falta garrafón"],[/perdi|encontr|olvid/,"Objeto perdido"],[/traslad|llevar|mover|pasar .* a /,"Traslado"],[/evento|ceremonia|montaje|reuni|sonido|templete/,"Evento"],[/limpi|basura|derram|sucio|barrer/,"Limpieza"],[/romp|descompu|fuga|no prende|no abre|fundi|lámpara|lampara|llave|se cayó|levantar/,"Mantenimiento"]],"Otro");
+  const area=pick([[/expla\w* (del )?h\b/,"Explanada H"],[/expla\w* central|la central\b/,"Explanada Central"],[/puerta (1|uno)\b|\bp1\b|acceso 1/,"Puerta 1"],[/\b(el|la|del|al|en) h\b|edificio h/,"H"]],"Sin especificar");
+  const persona=pick([[/maricela/,"Maricela"],[/rosario/,"Rosario"],[/leslie/,"Leslie"],[/sof[ií]a?\b/,"Sofi"]],"Sin especificar");
+  const prioridad=/urge|urgente|\bya\b|ahorita|emergencia|sospech|fuga|para las \d/.test(x)?"Alta":/mañana|viernes|lunes|martes|miércoles|jueves|próxima/.test(x)?"Baja":"Media";
+  return {tipo,area,persona,prioridad,resumen:tipo+(area!=="Sin especificar"?" en "+area:""),revisar:"No"};
+}
+function fix(r){
+  r=r&&typeof r==="object"?r:{};
+  const o={tipo:T.includes(r.tipo)?r.tipo:"Otro",area:A.includes(r.area)?r.area:"Sin especificar",persona:P.includes(r.persona)?r.persona:"Sin especificar",
+    prioridad:PR.includes(r.prioridad)?r.prioridad:"Media",resumen:String(r.resumen||"").slice(0,140),revisar:r.revisar==="Sí"?"Sí":"No"};
+  if(o.tipo==="Otro"||o.area==="Sin especificar"||o.persona==="Sin especificar") o.revisar="Sí";
+  return o;
+}
+async function classify(m,useFallback){
+  if(S){
+    try{ return {r:fix(await S.json(PROMPT(m),{modelTier:"quick"})),live:true}; }
+    catch(e){ if(e&&e.code==="not_granted"){S=null;setMode();} }
+  }
+  return {r:fix(useFallback||rules(m.texto)),live:false};
+}
+
+const FL=[["tipo","Tipo"],["area","Área"],["persona","Persona"],["prioridad","Prioridad"],["resumen","Resumen"],["revisar","¿Revisar?"]];
+function blank(){ $("fields").innerHTML=FL.map(([k,l])=>`<div class="f" id="f-${k}"><span>${l}</span><b>—</b></div>`).join(""); }
+function chCls(c){return c==="En persona"?"persona":c}
+function now(){const d=new Date(),p=n=>String(n).padStart(2,"0");return `${p(d.getDate())}/${p(d.getMonth()+1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`}
+
+async function run(m,fallback){
+  busy=true;btns();
+  ["n1","n2","n3"].forEach(n=>$(n).classList.remove("on"));
+  $("n1").classList.add("on");
+  $("q").textContent="“"+m.texto+"”";blank();$("src").textContent="";
+  await wait(500);$("n1").classList.remove("on");$("n2").classList.add("on");
+  $("src").textContent="Clasificando…";
+  const {r,live}=await classify(m,fallback);
+  for(const [k] of FL){const f=$("f-"+k);f.querySelector("b").textContent=r[k];f.classList.add("on");await wait(170);}
+  $("src").textContent=live?"Clasificado en vivo por la IA (Claude).":"Resultado de ejemplo: la IA en vivo no está disponible en esta vista.";
+  $("n2").classList.remove("on");$("n3").classList.add("on");
+  state.rows.unshift({t:now(),canal:m.canal,msg:m.texto,...r,estado:"Pendiente",n:1});
+  draw();await wait(600);$("n3").classList.remove("on");
+  busy=false;btns();
+}
+
+function draw(){
+  $("inbox").innerHTML=INBOX.map((m,i)=>`<div class="msg${i<state.i?" done":""}${i===state.i&&busy?" cur":""}"><small><span class="ch ${chCls(m.canal)}">${m.canal}</span> · ${esc(m.de)}</small><p>${esc(m.texto)}</p></div>`).join("");
+  $("rows").innerHTML=state.rows.length?state.rows.map((r,i)=>`<tr class="${r.estado==="Atendido"?"ok":r.revisar==="Sí"?"rev":""}${r.n?" new":""}"><td>${esc(r.t)}</td><td class="ch ${chCls(r.canal)}">${esc(r.canal)}</td><td class="msgc">${esc(r.msg)}</td><td>${esc(r.tipo)}</td><td>${esc(r.area)}</td><td>${esc(r.persona)}</td><td class="${r.prioridad==="Alta"?"alta":""}">${esc(r.prioridad)}</td><td>${esc(r.resumen)}</td><td>${esc(r.revisar)}</td><td><button class="est" data-i="${i}">${esc(r.estado)}</button></td></tr>`).join("")
+    :`<tr class="empty"><td colspan="10">Aún no hay reportes. Procesa un mensaje para ver cómo se llena.</td></tr>`;
+  state.rows.forEach(r=>delete r.n);
+  $("k1").textContent=state.rows.length;
+  $("k2").textContent=state.rows.filter(r=>r.revisar==="Sí"&&r.estado!=="Atendido").length;
+  $("k3").textContent=state.rows.filter(r=>r.prioridad==="Alta").length;
+  const bars=(list,key)=>{const c=list.map(v=>[v,state.rows.filter(r=>r[key]===v).length]);const mx=Math.max(1,...c.map(x=>x[1]));
+    return c.map(([v,n])=>`<div class="row"><span>${esc(v)}</span><div class="t"><i style="width:${n/mx*100}%"></i></div><em>${n}</em></div>`).join("")};
+  $("byT").innerHTML=bars(T,"tipo");$("byA").innerHTML=bars(A,"area");
+}
+function btns(){ const end=state.i>=INBOX.length; $("one").disabled=busy||end; $("all").disabled=busy||end; $("send").disabled=busy; $("reset").disabled=busy; draw(); }
+function setMode(){ $("mode").textContent=S?"IA en vivo activada":"Modo demostración: resultados de ejemplo"; }
+
+$("one").onclick=async()=>{ if(busy||state.i>=INBOX.length) return; const m=INBOX[state.i]; busy=true; draw(); await run(m,m.r); state.i++; btns(); };
+$("all").onclick=async()=>{ while(!busy&&state.i<INBOX.length){ const m=INBOX[state.i]; busy=true; draw(); await run(m,m.r); state.i++; btns(); } };
+$("reset").onclick=()=>{ state.i=0;state.rows=[];$("q").textContent="Pulsa “Procesar siguiente mensaje”.";blank();$("src").textContent="";btns(); };
+$("send").onclick=async()=>{ const t=$("draft").value.trim(); if(!t||busy) return; await run({canal:$("canal").value,de:"Escrito en la demo",texto:t}); $("draft").value="";state.draft=""; $("rows").scrollIntoView({behavior:slow?"smooth":"auto",block:"center"}); };
+$("rows").onclick=e=>{ const b=e.target.closest(".est"); if(!b) return; const r=state.rows[+b.dataset.i]; r.estado=EST[(EST.indexOf(r.estado)+1)%3]; draw(); };
+$("draft").oninput=e=>state.draft=e.target.value;
+$("canal").onchange=e=>state.canal=e.target.value;
+$("ideas").innerHTML=IDEAS.map(t=>`<button type="button">${esc(t)}</button>`).join("");
+$("ideas").onclick=e=>{ const b=e.target.closest("button"); if(!b) return; $("draft").value=b.textContent; state.draft=b.textContent; $("draft").focus(); };
+
+function start(d){
+  if(d&&Array.isArray(d.rows)) state={i:d.i|0,rows:d.rows,draft:d.draft||"",canal:d.canal||"WhatsApp"};
+  $("draft").value=state.draft;$("canal").value=state.canal;blank();btns();
+}
+window.claude?.hot?.snapshot?.(()=>state);
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+setMode();$("mode").textContent="Comprobando IA…";
+Promise.resolve(window.claude?.use?.("sample")).then(s=>{S=s||null;setMode();}).catch(()=>setMode());
+setTimeout(()=>{ if($("mode").textContent==="Comprobando IA…") setMode(); },4000);
+}
+</script>
+</body>
+</html>

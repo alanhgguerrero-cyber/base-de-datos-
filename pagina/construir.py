@@ -47,7 +47,7 @@ def main():
               "transiciones": {e: automata.siguientes(e) for e in automata.ESTADOS}, "eventos": automata.EVENTO_NOMBRE,
               "umbral": catalogos.UMBRAL_CONFIANZA, "objetivos": catalogos.TIEMPO_OBJETIVO_MIN, "proveedores": []}
     (DOCS / "config.js").write_text("window.DEMO_CONFIG = " + json.dumps(config, ensure_ascii=False) + ";\n", encoding="utf-8")
-    for extra in ("servidor.js", "xlsx.mini.min.js"):
+    for extra in ("servidor.js", "xlsx.mini.min.js", "prueba.json"):
         shutil.copy(RAIZ / "pagina" / extra, DOCS / extra)
     (DOCS / ".nojekyll").touch()
     for f in DOCS.iterdir():                          # freno: nada del lugar de trabajo real sale a la página pública

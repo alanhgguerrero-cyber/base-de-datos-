@@ -12,3 +12,5 @@ app/datos/secreto.key
 # la red se entrena sola al arrancar o al construir la imagen de Docker
 app/datos/modelo.joblib
 app/datos/sinteticos.csv
+# lo que genera el entorno de prueba
+simulacion/resultados/

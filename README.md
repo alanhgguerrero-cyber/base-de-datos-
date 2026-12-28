@@ -15,6 +15,7 @@ Sistema para registrar, clasificar y dar seguimiento a los reportes de un área 
 | [`app/`](app/) | **El sistema completo** (servidor web en Python). Instrucciones en [`app/README.md`](app/README.md). |
 | [`render.yaml`](render.yaml) | Instrucciones para que Render publique el sistema en la nube. |
 | [`docs/`](docs/), [`pagina/`](pagina/) | Página de demostración para GitHub Pages y el programa que la crea. |
+| [`simulacion/`](simulacion/) | **Entorno de prueba:** dos semanas de trabajo inventadas sobre el sistema real, con un informe de lo que falla y cómo mejorarlo. |
 | [`GUIA.md`](GUIA.md) | Primera propuesta: automatizar con Make.com + IA + Excel en OneDrive. |
 | [`demo/`](demo/) | Demostración interactiva del proceso, para presentarlo. |
 | `reportes.xlsx`, `crear_plantilla.py` | Plantilla de Excel de la primera propuesta. |
@@ -53,6 +54,7 @@ python -m uvicorn main:app --port 8000
 La carpeta [`docs/`](docs/) es la misma pantalla del sistema, pero funciona sola en el navegador, sin servidor:
 
 - Usa personas, lugares y reportes **inventados**. Lo que cada visitante cambia se guarda solo en su navegador.
+- El botón *Ver con dos semanas de trabajo* carga los 437 reportes del entorno de prueba.
 - Clasifica con reglas sencillas, no con la red neuronal, y no genera PDF ni Word. Excel, CSV y JSON sí se descargan.
 - Para publicarla: *Settings → Pages → Deploy from a branch →* `main` *y* `/docs`. Una página publicada **la puede ver cualquiera**, y con una cuenta gratuita el repositorio tiene que ser público.
 - Si cambias la interfaz (`app/static/`), vuelve a crearla con `python pagina/construir.py`.

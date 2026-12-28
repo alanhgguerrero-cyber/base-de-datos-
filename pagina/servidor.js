@@ -140,6 +140,22 @@
     S.eventos = [{fecha: ahora().slice(0, 16), tipo: "respaldo", texto: "Respaldo de la base de datos guardado."}, {fecha: ahora().slice(0, 16), tipo: "aprendizaje", texto: "La red aprendió de 15 correcciones nuevas del equipo."}];
     guardar(false);
   }
+  // las dos semanas del entorno de prueba (simulacion/exportar_demo.py), recorridas para que terminen ayer
+  async function cargarPrueba() {
+    const d = await (await real("prueba.json")).json(), dias = Math.round((leer(hoy()) - leer(d.ultimo_dia)) / 86400000) - 1;
+    const mover = f => { const x = leer(f); x.setDate(x.getDate() + dias); return txt(x); }, de = f => leer(f.length > 10 ? f : f + " 00:00:00");
+    sembrar();
+    const max = xs => Math.max(...xs.map(x => x.id));
+    S.filas = d.filas.map(r => ({...r, fecha: mover(r.fecha), actualizado: mover(r.actualizado)}));
+    S.hist = d.hist.map(([reporte_id, fecha, origen, destino, evento, usuario]) => ({reporte_id, fecha: mover(fecha), origen, destino, evento, usuario}));
+    S.hojas = d.hojas.map(h => { const f = mover(txt(de(h.fecha))), dia = nombreDia(f);
+      return {...h, fecha: f.slice(0, 10), creada: mover(h.creada), nombre: h.origen === "auto" ? dia : h.nombre.replace(/^\S+ \d+ \S+ \d{4}(?= \()/, dia)}; });
+    S.usuarios = [S.yo, ...d.usuarios.slice(1).map(([id, nombre]) => ({...S.yo, id, nombre, usuario: "cuenta" + id, rol: "equipo"}))];
+    S.extra = d.extra.map(([campo, valor], i) => ({id: i + 1, campo, valor, bandeja: "", creado_por: "Coordinación", creador_id: 1, creado: ahora()}));
+    Object.assign(S, {idR: max(S.filas), idH: max(S.hojas), idU: max(S.usuarios), idE: S.extra.length, proy: [], prueba: true});
+    const mia = nuevaHoja("Hoja de Visitante", ahora(), 1, "personal"); S.hojas = [mia, ...S.hojas.filter(h => h !== mia)];
+    guardar(true); location.reload();
+  }
   try { S = JSON.parse(localStorage.getItem(CLAVE)); } catch {}
   if (!S || (!S.tocado && S.dia !== hoy())) sembrar();
   S.sim.activo = false; S.extra ||= []; S.extra.forEach(sumar);
@@ -269,8 +285,9 @@
       body:has(>#app){display:flex;flex-direction:column}body:has(>#app)>#app{flex:1;height:auto;min-height:0}@media(min-width:901px){.demo{position:sticky;top:0;z-index:40;height:42px;box-sizing:border-box;flex-wrap:nowrap}.app>.menu{top:42px;height:calc(100vh - 42px)}}@media print{.demo{display:none}}`;
     document.head.append(st);
     const b = document.createElement("div"); b.className = "demo";
-    b.innerHTML = `<span><b>Demostración</b> con datos inventados: puedes tocar todo; se guarda solo en tu navegador.</span><button type="button">Empezar de nuevo</button>`;
-    b.querySelector("button").onclick = () => { localStorage.removeItem(CLAVE); location.reload(); };
+    b.innerHTML = `<span><b>Demostración</b> con datos inventados: ${S.prueba ? `dos semanas de trabajo simuladas, ${S.filas.length} reportes` : "puedes tocar todo; se guarda solo en tu navegador"}.</span>${S.prueba ? "" : '<button type="button" data-prueba>Ver con dos semanas de trabajo</button>'}<button type="button" data-nuevo>Empezar de nuevo</button>`;
+    b.querySelector("[data-prueba]")?.addEventListener("click", ev => { ev.target.disabled = true; ev.target.textContent = "Cargando…"; cargarPrueba().catch(() => { ev.target.disabled = false; ev.target.textContent = "No se pudo cargar. Reintentar"; }); });
+    b.querySelector("[data-nuevo]").onclick = () => { localStorage.removeItem(CLAVE); location.reload(); };
     document.body.prepend(b);
   });
 })();

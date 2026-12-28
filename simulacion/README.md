@@ -6,7 +6,7 @@ El sistema real, con dos semanas de trabajo inventadas: 420 mensajes de WhatsApp
 
 ```
 python correr.py            # todo, con y sin aprendizaje (30 a 45 min)
-python correr.py --rapido   # sin comparar el aprendizaje (unos 8 min)
+python correr.py --rapido   # sin comparar el aprendizaje (unos 10 min)
 python correr.py --ver      # abrir el sistema con las dos semanas cargadas
 python resistencia.py raros # una sola prueba
 ```

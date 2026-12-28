@@ -20,7 +20,12 @@ import httpx
 import mensajes as M
 from comun import AQUI, SALIDA, TOKEN, Sistema, pct
 
-BASE = next((p for p in (SALIDA / "sin_aprender", SALIDA / "operacion") if (p / "operacion.json").exists()), SALIDA)
+
+def base():
+    """La operación de la que se parte (se busca al usarla: correr.py la crea primero)."""
+    return next(p for p in (SALIDA / "sin_aprender", SALIDA / "operacion") if (p / "operacion.json").exists())
+
+
 COORD = {"usuario": "coord", "clave": "clave-de-prueba-9"}
 WA = "/api/webhook/whatsapp"
 
@@ -30,7 +35,7 @@ def preparar(nombre, puerto, **env) -> Sistema:
     shutil.rmtree(d, ignore_errors=True)
     d.mkdir(parents=True)
     for f in ("reportes.db", "secreto.key"):
-        shutil.copy(BASE / f, d / f)
+        shutil.copy(base() / f, d / f)
     return Sistema(d, puerto, **env)
 
 
@@ -54,7 +59,7 @@ def avalancha():
         for fase in ("normal", "aprendiendo"):
             r = random.Random(fase)
             antes, fin = s.sql("SELECT COUNT(*) n FROM reportes")[0]["n"], threading.Event()
-            lat, pant, cod = [], [], Counter()
+            lat, pant, sacadas, cod = [], [], [], Counter()
             c = entrar(s)
             if fase == "aprendiendo":
                 c.post("/api/modelo/reentrenar")
@@ -71,7 +76,12 @@ def avalancha():
                 x, v = entrar(s), None
                 while not fin.is_set():
                     t = time.perf_counter()
-                    n = x.get("/api/version").json()["version"]
+                    q = x.get("/api/version")
+                    if q.status_code != 200:                       # la sacó de su sesión o falló: se anota y vuelve a entrar
+                        sacadas.append(q.status_code)
+                        x = entrar(s)
+                        continue
+                    n = q.json()["version"]
                     if n != v:
                         x.get("/api/tablero")
                     v = n
@@ -89,7 +99,7 @@ def avalancha():
             unicos = s.sql("SELECT COUNT(DISTINCT mensaje) n FROM reportes WHERE mensaje LIKE ?", f"%#{fase}%")[0]["n"]
             out[fase] = {"enviados": 300, "guardados": guardados, "unicos": unicos, "segundos": round(seg, 1), "por_segundo": round(300 / seg, 1),
                          "mediana_ms": pct(lat, .5), "p95_ms": pct(lat, .95), "max_ms": pct(lat, 1), "pantalla_mediana_ms": pct(pant, .5),
-                         "pantalla_p95_ms": pct(pant, .95), "codigos": cod, "seguia_entrenando": c.get("/api/version").json()["entrenando"]}
+                         "pantalla_p95_ms": pct(pant, .95), "codigos": cod, "pantallas_con_error": len(sacadas), "seguia_entrenando": c.get("/api/version").json()["entrenando"]}
         out["memoria_mb"] = s.memoria_mb()
     finally:
         s.apagar()

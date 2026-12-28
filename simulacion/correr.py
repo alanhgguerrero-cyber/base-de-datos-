@@ -1,7 +1,7 @@
 """Entorno de prueba completo: dos semanas de operación, pruebas de resistencia e informe.
 
     python correr.py            todo (de 30 a 45 minutos; casi todo es la IA aprendiendo)
-    python correr.py --rapido   sin comparar el aprendizaje (unos 8 minutos)
+    python correr.py --rapido   sin comparar el aprendizaje (unos 10 minutos)
     python correr.py --ver      abre el sistema con las dos semanas ya cargadas, para recorrerlo
 
 Usa su propia base de datos en simulacion/resultados/. No toca los reportes reales.

@@ -36,7 +36,7 @@ El sistema de reportes está construido y probado, y su demostración ya se pued
 - **70 pruebas automáticas** aprobadas.
 - **Red neuronal:** en su examen de 20 mensajes acierta 95% en el tipo, pero en el entorno de prueba, con mensajes redactados de otra manera, **solo 50%**. Aprender de correcciones le sirve para frases repetidas, no para las nuevas.
 - **Entorno de prueba:** 420 mensajes en dos semanas simuladas. Registra en centésimas de segundo y no perdió nada de lo confirmado en 6 cortes de luz. Encontró 25 cosas por mejorar, 5 de ellas graves.
-- **Prueba con los límites de Render** (512 MB de memoria): arranca, y los datos y las cuentas se conservan al reiniciar. En hora pico llegó a 509 MB: conviene un plan con 1 GB.
+- **Prueba con los límites de Render** (512 MB de memoria): arranca, y los datos y las cuentas se conservan al reiniciar. Con 300 mensajes de golpe llegó a entre 509 y 524 MB: conviene un plan con 1 GB.
 - **Demostración:** probada en tamaño de computadora y de celular, sin errores.
 
 ## Lo que falta

@@ -1,6 +1,6 @@
 # Progreso del proyecto
 
-Última actualización: 21 de diciembre de 2026
+Última actualización: 28 de diciembre de 2026
 
 ## En una frase
 
@@ -21,6 +21,8 @@ El sistema de reportes está construido y probado, y su demostración ya se pued
 - **Clasificación automática:** una red neuronal asigna tipo, área, persona y prioridad a cada mensaje, y aprende de las correcciones del equipo.
 - **Seguimiento:** cada reporte pasa de pendiente a en proceso y a atendido, y se avisa cuando ya pasó su tiempo.
 - **Dos formas de trabajar:** una pantalla sencilla con formulario y una lista completa, rediseñada para quien no usa Excel: botones con nombre, colores por estado y un panel con el detalle. El modo Excel sigue disponible en *Más*.
+- **Llenado rápido:** en tipo, área, persona y demás casillas se escriben las primeras letras y **Tab** completa la palabra y pasa a la siguiente.
+- **Listas propias:** el equipo agrega tipos, áreas y personas desde la pantalla, sin tocar el código, y la IA los reconoce en los mensajes.
 - **Rapidez:** con 5,000 reportes, la lista abre en medio segundo (antes, casi cuatro).
 - **Cuentas:** cada persona tiene sus propias hojas; todos las ven y solo su dueño las edita.
 - **Proyectos:** juntan varias hojas en una sola tabla.
@@ -30,7 +32,7 @@ El sistema de reportes está construido y probado, y su demostración ya se pued
 
 ## Qué se ha comprobado
 
-- **62 pruebas automáticas** aprobadas.
+- **70 pruebas automáticas** aprobadas.
 - **Red neuronal:** en 20 mensajes escritos a mano acertó 95% en el tipo y 100% en área y persona. Son mensajes de ejemplo; falta medirla con reportes reales.
 - **Prueba con los límites de Render** (512 MB de memoria): arranca, y los datos y las cuentas se conservan al reiniciar.
 - **Demostración:** probada en tamaño de computadora y de celular, sin errores.
@@ -39,7 +41,7 @@ El sistema de reportes está construido y probado, y su demostración ya se pued
 
 1. **Publicar en Render.** Requiere una cuenta y una tarjeta. Pasos en [`app/README.md`](app/README.md#ponerlo-en-la-nube-render).
 2. **Crear la cuenta de administrador** y agregar al equipo.
-3. **Completar las listas** de áreas, personas y tipos de reporte, y probar con mensajes reales.
+3. **Completar las listas** de áreas, personas y tipos de reporte (ya se puede desde la pantalla), y probar con mensajes reales.
 4. **Conectar Gmail y WhatsApp.** El sistema ya puede recibir sus mensajes; falta enlazar las cuentas.
 5. **Decidir si el repositorio sigue público** o vuelve a ser privado, con la demostración en uno aparte.
 

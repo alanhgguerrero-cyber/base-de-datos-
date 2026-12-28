@@ -5,6 +5,7 @@ Flujo de un mensaje:
             ─► se guarda en SQLite ─► la interfaz lo ve en ≤ 2 s
 """
 import random
+import re
 from datetime import datetime
 import threading
 import time
@@ -12,6 +13,7 @@ import time
 from . import automata, modelo, sintetico
 from .catalogos import BUCKETS, CAMPOS_IA, CANALES, UMBRAL_CONFIANZA, asignar_bucket
 from .db import DB
+from .modelo import normalizar
 
 EDITABLES = {"tipo", "area", "persona", "prioridad", "estado", "canal", "remitente", "mensaje",
              "fecha", "bucket", "revisar", "tabla_id"}
@@ -40,6 +42,14 @@ class ErrorValidacion(ValueError):
     pass
 
 
+AMPLIABLES = {"tipo": "tipos", "area": "áreas", "persona": "personas"}      # listas que el equipo puede ampliar
+
+
+def _palabras(t: str) -> str:
+    """Texto sin acentos ni signos y con espacios en las orillas, para buscar nombres completos."""
+    return " " + re.sub(r"[^a-z0-9]+", " ", normalizar(t)).strip() + " "
+
+
 class Servicio:
     def __init__(self, db: DB | None = None, clasificador: modelo.Clasificador | None = None):
         self.db = db or DB()
@@ -50,6 +60,74 @@ class Servicio:
         self.sim_intervalo = 6
         self._sim_hilo = None
         self._rng = random.Random()
+
+    # ---------- opciones: las de fábrica y las que agregó el equipo ----------
+    def opciones(self, extra: list[dict] | None = None) -> dict[str, list[str]]:
+        extra = self.db.catalogo() if extra is None else extra
+        return {k: v[:-1] + [e["valor"] for e in extra if e["campo"] == k] + v[-1:] if k in AMPLIABLES else v
+                for k, v in CAMPOS_IA.items()}
+
+    def _opcion(self, campo: str, valor) -> str:
+        """El valor como está escrito en la lista, sin importar mayúsculas ni acentos («» si no existe)."""
+        n = normalizar(valor or "")
+        return next((o for o in self.opciones()[campo] if normalizar(o) == n), "")
+
+    def _bandeja(self, tipo, prioridad, revisar) -> str:
+        extra = {e["valor"]: e["bandeja"] for e in self.db.catalogo() if e["campo"] == "tipo" and e["bandeja"]}
+        return asignar_bucket(tipo, prioridad, revisar, extra)
+
+    def agregar_opcion(self, campo: str, valor: str, usuario: str = "equipo", usuario_id: int | None = None,
+                       bandeja: str = "") -> str:
+        """Agrega un tipo, área o persona y devuelve cómo quedó escrito. Si ya existe, devuelve el que había."""
+        if campo not in AMPLIABLES:
+            raise ErrorValidacion("A esa lista no se le pueden agregar opciones.")
+        valor = re.sub(r"\s+", " ", str(valor or "")).strip()
+        if ya := self._opcion(campo, valor):
+            return ya
+        if not valor or not valor[0].isalnum() or len(valor) > 40:
+            raise ErrorValidacion("Escribe un nombre de hasta 40 letras, que empiece con letra o número.")
+        if sum(e["campo"] == campo for e in self.db.catalogo()) >= 300:
+            raise ErrorValidacion("Esa lista ya tiene 300 opciones agregadas. Quita las que no se usen.")
+        if bandeja and bandeja not in {b["id"] for b in BUCKETS}:
+            raise ErrorValidacion("Bandeja no válida.")
+        self.db.agregar_opcion(campo, valor, bandeja if campo == "tipo" else "", usuario, usuario_id)
+        return valor
+
+    def quitar_opcion(self, oid: int) -> dict:
+        e = next((x for x in self.db.catalogo() if x["id"] == oid), None)
+        if not e:
+            raise ErrorValidacion("Esa opción ya no existe.")
+        if n := self.db.usos(e["campo"], e["valor"]):
+            raise ErrorValidacion(f"«{e['valor']}» está en {n} {'reporte' if n == 1 else 'reportes'}. "
+                                  "Cámbialos primero y después la quitas.")
+        self.db.quitar_opcion(oid, e["campo"], e["valor"])
+        return e
+
+    def clasificar(self, texto: str) -> dict:
+        """La red neuronal, más los nombres que agregó el equipo: si el mensaje menciona uno, se usa
+        desde ese momento, sin esperar a que la red se vuelva a entrenar."""
+        c, extra, dicho = self.ia.clasificar(texto), self.db.catalogo(), _palabras(texto)
+        det, listas = c["detalle"], self.opciones(extra)
+        for k in AMPLIABLES:
+            red, comodin = det[k]["valor"], CAMPOS_IA[k][-1]
+            if red not in listas[k]:                       # la red aprendió una opción que después se quitó
+                red = comodin
+                det[k] = {"valor": red, "confianza": 0.4, "alternativas": [[red, 0.4]]}
+            nombres = [e["valor"] for e in extra if e["campo"] == k and _palabras(e["valor"]) in dicho]
+            if not nombres:
+                continue
+            v = max(nombres, key=len)
+            resto = dicho.replace(_palabras(v), "  ")
+            if red not in (v, comodin) and _palabras(red) in resto:      # menciona dos: que decida una persona
+                det[k] = {"valor": red, "confianza": 0.5, "alternativas": [[red, 0.5], [v, 0.45]]}
+            else:
+                det[k] = {"valor": v, "confianza": 0.95, "alternativas": [[v, 0.95]] + ([[red, 0.05]] if red != v else [])}
+        for k in CAMPOS_IA:
+            c[k] = det[k]["valor"]
+        c["confianza"] = round(min(d["confianza"] for d in det.values()), 3)
+        c["revisar"] = (c["confianza"] < UMBRAL_CONFIANZA or c["tipo"] == "Otro"
+                        or "Sin especificar" in (c["area"], c["persona"]))
+        return c
 
     # ---------- entrada de mensajes ----------
     def ingresar(self, texto: str, canal: str = "WhatsApp", remitente: str = "",
@@ -62,10 +140,11 @@ class Servicio:
             raise ErrorValidacion("Escribe qué pasó.")
         if canal not in CANALES:
             canal = "Formulario"
-        c = self.ia.clasificar(texto)
+        c = self.clasificar(texto)
         elegidos = {k: str(v) for k, v in (elegidos or {}).items() if k in CAMPOS_IA and v}
         for k, v in elegidos.items():
-            if v not in CAMPOS_IA[k]:
+            elegidos[k] = self._opcion(k, v)
+            if not elegidos[k]:
                 raise ErrorValidacion(f"«{v}» no está en el catálogo de {k}.")
         final = {k: elegidos.get(k, c[k]) for k in CAMPOS_IA}
         # solo se revisa lo que decidió la IA: lo que eligió una persona ya está verificado
@@ -81,7 +160,7 @@ class Servicio:
         rid = self.db.insertar({
             "fecha": fecha, "tabla_id": tabla_id,
             "canal": canal, "remitente": (remitente or "")[:120], "mensaje": texto[:4000], **final,
-            "bucket": asignar_bucket(final["tipo"], final["prioridad"], revisar),
+            "bucket": self._bandeja(final["tipo"], final["prioridad"], revisar),
             "confianza": c["confianza"], "revisar": int(revisar), "estado": estado,
         })
         self.db.registrar_cambio(rid, "", estado, "ingreso", usuario)
@@ -110,7 +189,7 @@ class Servicio:
             if actual != r["estado"]:
                 cambios = {"estado": actual}
                 if r["estado"] == "Por revisar":
-                    cambios.update(revisar=0, bucket=asignar_bucket(r["tipo"], r["prioridad"], False))
+                    cambios.update(revisar=0, bucket=self._bandeja(r["tipo"], r["prioridad"], False))
                 self.db.actualizar(rid, cambios)
             return self.db.obtener(rid)
 
@@ -134,16 +213,18 @@ class Servicio:
                 raise ErrorValidacion("Escribe Sí o No.")
             if v in NO:
                 return self.confirmar(rid, usuario) if r["revisar"] or r["estado"] == "Por revisar" else r
-            self.db.actualizar(rid, {"revisar": 1, "bucket": asignar_bucket(r["tipo"], r["prioridad"], True)})
+            self.db.actualizar(rid, {"revisar": 1, "bucket": self._bandeja(r["tipo"], r["prioridad"], True)})
             return self.db.obtener(rid)
 
         if campo in CAMPOS_IA:
-            if valor not in CAMPOS_IA[campo]:
+            opcion = self._opcion(campo, valor)
+            if not opcion:
                 raise ErrorValidacion(f"«{valor}» no está en el catálogo de {campo}: "
-                                      + ", ".join(CAMPOS_IA[campo]))
+                                      + ", ".join(self.opciones()[campo]))
+            valor = opcion
             nuevo = {**r, campo: valor}
             cambios = {campo: valor, "revisar": 0,
-                       "bucket": asignar_bucket(nuevo["tipo"], nuevo["prioridad"], False)}
+                       "bucket": self._bandeja(nuevo["tipo"], nuevo["prioridad"], False)}
             self.db.actualizar(rid, cambios)
             self.db.guardar_correccion(rid, nuevo)          # la red aprenderá de esto
             if r["estado"] == "Por revisar":
@@ -166,7 +247,7 @@ class Servicio:
         texto = str(datos.get("mensaje") or "").strip()
         if not texto:
             raise ErrorValidacion("Falta el mensaje.")
-        elegidos = {k: datos[k] for k in CAMPOS_IA if datos.get(k) in CAMPOS_IA[k]}
+        elegidos = {k: v for k in CAMPOS_IA if datos.get(k) and (v := self._opcion(k, datos[k]))}
         canal = datos.get("canal") if datos.get("canal") in CANALES else "Formulario"
         try:
             fecha = leer_fecha(datos["fecha"]) if datos.get("fecha") else None
@@ -182,7 +263,7 @@ class Servicio:
             cambios["revisar"] = int(rev in SI)
         if cambios:
             final_rev = cambios.get("revisar", r["revisar"]) and cambios.get("estado", r["estado"]) not in ("Atendido", "Cancelado")
-            cambios["bucket"] = asignar_bucket(r["tipo"], r["prioridad"], bool(final_rev))
+            cambios["bucket"] = self._bandeja(r["tipo"], r["prioridad"], bool(final_rev))
             self.db.actualizar(r["id"], cambios)
             r = {**self.db.obtener(r["id"]), "detalle": r["detalle"]}
         return r
@@ -209,7 +290,7 @@ class Servicio:
         r = self.db.obtener(rid)
         if not r:
             raise ErrorValidacion("Ese reporte ya no existe.")
-        cambios = {"revisar": 0, "bucket": asignar_bucket(r["tipo"], r["prioridad"], False)}
+        cambios = {"revisar": 0, "bucket": self._bandeja(r["tipo"], r["prioridad"], False)}
         if r["estado"] == "Por revisar":
             cambios["estado"] = automata.aplicar("Por revisar", "confirmar")
             self.db.registrar_cambio(rid, r["estado"], cambios["estado"], "confirmar", usuario)
@@ -219,10 +300,10 @@ class Servicio:
 
     def reclasificar(self, rid: int) -> dict:
         r = self.db.obtener(rid)
-        c = self.ia.clasificar(r["mensaje"])
+        c = self.clasificar(r["mensaje"])
         self.db.actualizar(rid, {k: c[k] for k in CAMPOS_IA} | {
             "confianza": c["confianza"], "revisar": int(c["revisar"]),
-            "bucket": asignar_bucket(c["tipo"], c["prioridad"], c["revisar"])})
+            "bucket": self._bandeja(c["tipo"], c["prioridad"], c["revisar"])})
         return self.db.obtener(rid)
 
     # ---------- red neuronal (el reentrenamiento lo hace el piloto automático) ----------

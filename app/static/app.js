@@ -47,6 +47,9 @@ let COLS_ELEGIDAS = leerLS("columnas", null);    // columnas de la lista sencill
 let MARCADOS = new Set();                        // reportes elegidos con la casilla
 const TANDA = 120; let TOPE = TANDA;             // la lista se dibuja por partes: solo lo que ya se recorrió
 let VISTA_ACT = "reportes";
+let TOCADO = null;                               // último reporte cambiado: no se mueve ni se va de la vista mientras siga elegido
+let REDIBUJAR = false;                           // llegó algo del servidor mientras se escribía en una celda
+let ESPERA = null;                               // letras tecleadas mientras se crea la fila nueva
 
 const nombreTabla = id => TABLAS.find(t => t.id === id)?.nombre || "";
 const hojaDe = id => TABLAS.find(t => t.id === id);
@@ -111,7 +114,7 @@ async function cargar() {
   const antes = idsPrevios;
   idsPrevios = new Set(d.filas.map(f => f.id));
   nuevos = antes ? new Set(d.filas.filter(f => !antes.has(f.id)).map(f => f.id)) : new Set();
-  FILAS = d.filas; TABLAS = t; VERSION = d.version;
+  FILAS = d.filas; TABLAS = t; VERSION = d.version; Object.assign(CFG, d.opciones);
   for (const id of MARCADOS) if (!idsPrevios.has(id)) MARCADOS.delete(id);
   if (typeof TABLA === "number" && !TABLAS.some(x => x.id === TABLA)) TABLA = tablaDeHoy();
   if (esProyecto() && !proyectoActual()) TABLA = "todas";
@@ -122,7 +125,7 @@ async function cargar() {
 async function sondeo() {
   try {
     const v = await api("/api/version");
-    if (v.version !== VERSION && !editando && !lista && !enFicha()) await cargar();
+    if (v.version !== VERSION && !editando && !enFicha()) await cargar();
     entrenandoUI(v.entrenando);
   } catch {}
   setTimeout(sondeo, 2000);
@@ -139,13 +142,20 @@ const pasa = (f, menos) => {
 };
 const sinAcentos = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 function calcularVista() {
-  VISTA = FILAS.filter(f => pasa(f));
+  const fijo = VISTA[sel.r]?.id === TOCADO ? TOCADO : TOCADO = null, p = sel.r, vecinos = fijo ? [VISTA[p - 1]?.id, VISTA[p + 1]?.id] : [];
+  VISTA = FILAS.filter(f => f.id === fijo || pasa(f));
   const c = COL[orden.k] || COL.fecha, clave = c.num ? f => f[c.k] || 0 : c.clave || (f => texto(f, c));
   const cl = new Map(VISTA.map(f => [f, clave(f)])), num = typeof cl.values().next().value === "number", d = orden.d;
   const comp = num ? (x, y) => x - y : c.k === "fecha" ? (x, y) => x < y ? -1 : x > y ? 1 : 0 : comparar;
   VISTA.sort((a, b) => comp(cl.get(a), cl.get(b)) * d || b.id - a.id);
+  if (!fijo) return;                               // el que se acaba de cambiar se queda en su lugar, como en Excel
+  const f = VISTA.find(x => x.id === fijo), resto = VISTA.filter(x => x !== f);
+  const i = resto.findIndex(x => x.id === vecinos[0]), j = resto.findIndex(x => x.id === vecinos[1]);
+  if (f && (i >= 0 || j >= 0)) { resto.splice(i >= 0 ? i + 1 : j, 0, f); VISTA = resto; }
 }
 function refrescar() {
+  if (editando) { REDIBUJAR = true; return; }      // no se le quita la celda a quien está escribiendo
+  REDIBUJAR = false;
   const idSel = VISTA[sel.r]?.id;
   armarColumnas(); calcularVista();
   if (idSel != null) { const i = VISTA.findIndex(f => f.id === idSel); if (i >= 0) sel.r = i; }
@@ -207,8 +217,8 @@ function vacioUI() {
 }
 $("vacio").onclick = e => { const b = e.target.closest("[data-v]"); if (b) b.dataset.v === "quitar" ? quitarFiltros() : $("bNuevo").click(); };
 function encabezadoUI() {
-  const total = FILAS.filter(enVista).length, h = typeof TABLA === "number" ? hojaDe(TABLA) : null;
-  $("eCuenta").textContent = VISTA.length === total ? plural(total, "reporte", "reportes") : `${VISTA.length} de ${total} reportes`;
+  const total = FILAS.filter(enVista).length, n = VISTA.length - VISTA.filter(f => f.id === TOCADO && !pasa(f)).length, h = typeof TABLA === "number" ? hojaDe(TABLA) : null;
+  $("eCuenta").textContent = n === total ? plural(total, "reporte", "reportes") : `${n} de ${total} reportes`;
   $("tituloLibro").textContent = nombreVista(); document.title = nombreVista() + " · Reportes";
   $("subLibro").innerHTML = TABLA === "todas" ? "De todas las hojas juntas"
     : esProyecto() ? `Proyecto: junta ${plural(proyectoActual().hojas.length, "hoja", "hojas")}${proyectoActual().hojas.some(i => !editableHoja(i)) ? ". Lo que está en gris es de otras personas" : ""}`
@@ -303,6 +313,7 @@ async function guardarLote(cambios, nuevosL = [], {registrar = true, aviso = ""}
   for (const f of res.filas) { const x = FILAS.find(y => y.id === f.id); if (x) Object.assign(x, f, {_b: undefined}); }
   FILAS.push(...res.creados);
   idsPrevios?.add && res.creados.forEach(f => idsPrevios.add(f.id));
+  if (cambios.some(x => x.f.id === VISTA[sel.r]?.id)) TOCADO = VISTA[sel.r].id;
   if (registrar) {
     const grupo = antes.map(a => ({...a, despues: FILAS.find(f => f.id === a.id)?.[a.k]})).filter(a => String(a.antes) !== String(a.despues));
     const creados = res.creados.map(f => f.id);
@@ -354,7 +365,7 @@ function editarTexto(inicial) {
   const c = COLS[sel.c], f = VISTA[sel.r], nueva = filaNueva(sel.r);
   if (!nueva && !editableFila(f)) return avisoSoloLectura(f);
   if (c.tipo === "ro") { toast(c.k === "id" ? "El número lo pone el sistema y no se cambia." : "Este dato lo calcula la IA."); return; }
-  if (c.tipo === "lista") { abrirLista(inicial); return; }
+  if (c.tipo === "lista" || c.k === "remitente") return abrirLista(inicial);
   const cel = td(sel.r, sel.c);
   const inp = document.createElement("input");
   inp.className = "ed";
@@ -366,65 +377,66 @@ function editarTexto(inicial) {
     const ctrl = e.ctrlKey || e.metaKey;
     if (ctrl && e.key === "Enter") { e.preventDefault(); llenarSeleccion(inp.value); return; }
     if (ctrl && (e.key === ";" || e.key === ":")) { e.preventDefault(); insertarEnCursor(inp, e.key === ";" ? ahoraTxt().slice(0, 10) : ahoraTxt().slice(11)); return; }
-    if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); terminar(true); mover(e.key === "Tab" ? 0 : (e.shiftKey ? -1 : 1), e.key === "Tab" ? (e.shiftKey ? -1 : 1) : 0); }
+    if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); if (nueva && c.k === "mensaje" && e.key === "Tab" && inp.value.trim()) return terminar(true, true); terminar(true); mover(e.key === "Tab" ? 0 : (e.shiftKey ? -1 : 1), e.key === "Tab" ? (e.shiftKey ? -1 : 1) : 0); }
     else if (e.key === "Escape") { e.preventDefault(); terminar(false); }
     e.stopPropagation();
   });
   inp.addEventListener("blur", () => terminar(true));
 }
 function insertarEnCursor(inp, t) { const a = inp.selectionStart, b = inp.selectionEnd; inp.value = inp.value.slice(0, a) + t + inp.value.slice(b); inp.setSelectionRange(a + t.length, a + t.length); }
-function terminar(ok) {
+function terminar(ok, seguir) {                    // seguir: Tab en el mensaje de la fila nueva → continúa con el tipo de ese reporte
   if (!editando) return;
   const {inp, f, c, nueva} = editando; editando = null;
   const v = inp.value; inp.remove();
   $("rejilla").focus();
+  if (REDIBUJAR) refrescar();
   if (!ok) return;
-  if (nueva) return valorFilaNueva(c.k, v);
+  if (nueva) return valorFilaNueva(c.k, v, seguir);
   if (!v.trim() && !c.vacio) { toast(`«${titulo(c)}» no puede quedar vacío.`, true); return; }
   guardar(f, c.k, v);
 }
-async function valorFilaNueva(k, v) {
+async function valorFilaNueva(k, v, seguir) {
   if (v === "" || v == null) delete NUEVA[k]; else NUEVA[k] = k === "tabla_id" ? aServidor(k, v) : v;
   if (NUEVA.mensaje && String(NUEVA.mensaje).trim()) {
-    const datos = {...NUEVA}; NUEVA = {};
+    const datos = {...NUEVA}; NUEVA = {}; if (seguir) ESPERA = "";
     const res = await guardarLote([], [datos], {aviso: "Reporte agregado. La IA llenó lo que faltaba."});
     const id = res.creados?.[0]?.id;
-    if (id) { const i = VISTA.findIndex(x => x.id === id); if (i >= 0) { sel.r = VISTA.length; pintarSel(); } }
+    const i = id ? VISTA.findIndex(x => x.id === id) : -1, letras = ESPERA; ESPERA = null;
+    if (i >= 0 && !editando) {
+      ancla = null; sel = seguir ? {r: i, c: Math.min(sel.c + 1, COLS.length - 1)} : {r: VISTA.length, c: sel.c}; pintarSel();
+      if (seguir) { ver(); if (letras) editarTexto(letras); }
+    }
   } else { dibujarTabla(); if (Object.keys(NUEVA).length) toast("Ahora escribe el mensaje para crear el reporte."); }
 }
 
-// ---------- lista desplegable ----------
-let lista = null;
-function abrirLista(filtroTxt) {
-  const c = COLS[sel.c], f = VISTA[sel.r], nueva = filaNueva(sel.r);
-  const cel = td(sel.r, sel.c); if (!cel) return;
+// ---------- celdas con opciones: se escribe el principio y Tab lo completa ----------
+function remitentes() {                            // los más frecuentes primero
+  const n = new Map(); for (const f of FILAS) if (f.remitente) n.set(f.remitente, (n.get(f.remitente) || 0) + 1);
+  return [...n].sort((a, b) => b[1] - a[1]).map(x => x[0]);
+}
+function abrirLista(inicial) {
+  const c = COLS[sel.c], f = VISTA[sel.r], nueva = filaNueva(sel.r), cel = td(sel.r, sel.c);
+  if (!cel || editando) return;
   if (!nueva && !editableFila(f)) return avisoSoloLectura(f);
-  const ops = c.op(nueva ? null : f);
-  if (!ops.length) return;
-  const actual = nueva ? (NUEVA[c.k] ?? "") : texto(f, c);
-  const p = $("pop"); p.className = "pop";
-  lista = {f, c, nueva, ops, i: Math.max(0, ops.indexOf(actual)), q: (filtroTxt || "").toLowerCase()};
-  const pintar = () => {
-    const vis = lista.ops.filter(o => !lista.q || o.toLowerCase().startsWith(lista.q));
-    lista.vis = vis; lista.i = Math.min(lista.i, Math.max(0, vis.length - 1));
-    p.innerHTML = vis.map((o, i) => `<div class="op${i === lista.i ? " act" : ""}" data-v="${esc(o)}">${esc(o)}${o === actual ? "<small>actual</small>" : ""}</div>`).join("")
-      || `<div class="op">Sin coincidencias</div>`;
-  };
-  lista.pintar = pintar; pintar();
-  const r = cel.getBoundingClientRect();
-  p.hidden = false;
-  p.style.left = Math.min(r.left, innerWidth - p.offsetWidth - 8) + "px";
-  p.style.top = (r.bottom + p.offsetHeight > innerHeight ? r.top - p.offsetHeight : r.bottom) + "px";
+  const valor = nueva ? (c.k === "tabla_id" ? nombreTabla(+NUEVA[c.k]) : NUEVA[c.k] ?? "") : texto(f, c), libre = c.k === "remitente", ops = libre ? remitentes() : null;
+  const inp = document.createElement("input");
+  inp.className = "ed"; inp.setAttribute("aria-label", titulo(c));
+  cel.append(inp);
+  Autollenar.poner(inp, {...(libre ? {ops: () => ops, libre} : {...campoAuto(c.k), ops: () => c.op(nueva ? null : f)}), valor, celda: true, fin: (v, tecla) => {
+    if (editando?.inp !== inp) return;
+    editando = null; inp.parentElement.remove();
+    if (tecla !== "salir") R.focus();
+    if (tecla === "Ctrl+Enter") v = v ?? valor;
+    if (v != null) tecla === "Ctrl+Enter" && !nueva ? llenarSeleccion(v) : nueva ? valorFilaNueva(c.k, v) : guardar(f, c.k, v);
+    if (REDIBUJAR) refrescar();
+    if (tecla.endsWith("Tab")) mover(0, tecla === "Tab" ? 1 : -1);
+    else if (tecla.endsWith("Enter") && !tecla.startsWith("Ctrl")) mover(tecla === "Enter" ? 1 : -1, 0);
+  }});
+  editando = {inp, f, c, nueva, r: sel.r};
+  if (inicial != null) inp.value = inicial;
+  inp.focus(); inicial == null ? inp.select() : inp.setSelectionRange(inicial.length, inicial.length);
+  Autollenar.abrir(inp, inicial != null);
 }
-function cerrarLista() { $("pop").hidden = true; lista = null; }
-function elegirLista(v) {
-  const {f, c, nueva} = lista; cerrarLista();
-  if (nueva) valorFilaNueva(c.k, v); else guardar(f, c.k, v);
-}
-$("pop").addEventListener("mousedown", e => {
-  const o = e.target.closest(".op[data-v]");
-  if (o && lista) { e.preventDefault(); elegirLista(o.dataset.v); }
-});
 
 // ================== operaciones de varias celdas ==================
 function celdasSeleccion(soloEditables = true) {
@@ -434,7 +446,7 @@ function celdasSeleccion(soloEditables = true) {
   return out;
 }
 function llenarSeleccion(valor) {                 // Ctrl+Enter: el mismo valor en todas las celdas elegidas
-  editando && (editando.inp.remove(), editando = null, $("rejilla").focus());
+  if (editando) { editando.inp.remove(); editando = null; R.focus(); if (REDIBUJAR) refrescar(); }
   const cs = celdasSeleccion();
   if (cs.some(x => !x.c.vacio && !String(valor).trim())) return toast("Esas columnas no pueden quedar vacías.", true);
   guardarLote(cs.map(x => ({f: x.f, k: x.c.k, valor: aServidor(x.c.k, valor)})), [], {aviso: "Listo: {n} filas actualizadas."});
@@ -583,7 +595,6 @@ R.addEventListener("mousedown", e => {
   if (fh) { const r = fh.parentElement.rowIndex - (EXCEL ? 2 : 1); if (!EXCEL) return; seleccionar(r, 0, r, COLS.length - 1); return; }
   const c = e.target.closest("td[data-r]"); if (!c) return;
   if (editando && c.contains(editando.inp)) return;
-  cerrarLista();
   const p = {r: +c.dataset.r, c: +c.dataset.c};
   if (e.shiftKey) { ancla = ancla || {...sel}; sel = p; } else { ancla = null; sel = p; }
   arrastrando = true; pintarSel(); R.focus();
@@ -639,15 +650,7 @@ function autoAjustar(i) {                          // doble clic en el borde: an
 // ================== teclado (atajos de Excel) ==================
 R.addEventListener("keydown", e => {
   if (editando) return;
-  if (lista) {
-    if (e.key === "ArrowDown") { lista.i = Math.min(lista.i + 1, lista.vis.length - 1); lista.pintar(); }
-    else if (e.key === "ArrowUp") { lista.i = Math.max(lista.i - 1, 0); lista.pintar(); }
-    else if (e.key === "Enter" || e.key === "Tab") { const v = lista.vis[lista.i]; if (v) elegirLista(v); else cerrarLista(); if (e.key === "Tab") mover(0, 1); }
-    else if (e.key === "Escape") cerrarLista();
-    else if (e.key === "Backspace") { lista.q = lista.q.slice(0, -1); lista.pintar(); }
-    else if (e.key.length === 1) { lista.q += e.key.toLowerCase(); lista.i = 0; lista.pintar(); }
-    e.preventDefault(); return;
-  }
+  if (ESPERA != null) { if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) ESPERA += e.key; e.preventDefault(); return; }
   const ctrl = e.ctrlKey || e.metaKey, k = e.key, kl = k.toLowerCase(), pag = Math.max(1, Math.floor(R.clientHeight / (td(0, 0)?.offsetHeight || 24)) - 2);
   const mapa = {ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1]};
   if (e.altKey && k === "ArrowDown") abrirLista();
@@ -680,7 +683,7 @@ R.addEventListener("keydown", e => {
   else if (ctrl && (k === "+" || k === "=" || k === "Add")) irFilaNueva();
   else if (ctrl && (k === ";" || k === ":")) fechaHoraEnCelda(k === ":");
   else if (k === "Delete") borrarContenido();
-  else if (k === "Backspace") { if (COLS[sel.c].tipo === "texto") editarTexto(""); else borrarContenido(); }
+  else if (k === "Backspace") { editable(COLS[sel.c]) ? editarTexto("") : borrarContenido(); }
   else if (ctrl && kl === "c") return prepararCopia(false);           // sin preventDefault: el navegador copia
   else if (ctrl && kl === "x") return prepararCopia(true);
   else if (ctrl && kl === "v") return prepararPegado();
@@ -692,7 +695,7 @@ addEventListener("keydown", e => {
   const ctrl = e.ctrlKey || e.metaKey;
   if (ctrl && e.key.toLowerCase() === "f") { e.preventDefault(); $("buscar").focus(); $("buscar").select(); }
   if (e.key === "F1") { e.preventDefault(); abrirAtajos(); }
-  if (e.key === "Escape") { $("menu").hidden = true; if (!lista) $("pop").hidden = true; }
+  if (e.key === "Escape") { $("menu").hidden = true; $("pop").hidden = true; }
   if (!enRejilla() && !e.target.closest("input,textarea,select,dialog")) {      // atajos que sirven fuera de la tabla
     if (ctrl && e.key.toLowerCase() === "o") { e.preventDefault(); $("archivo").click(); }
     if (ctrl && e.key.toLowerCase() === "p") { e.preventDefault(); imprimir(); }
@@ -700,7 +703,7 @@ addEventListener("keydown", e => {
 });
 addEventListener("mousedown", e => {
   if (!e.target.closest("#menu")) $("menu").hidden = true;
-  if (!e.target.closest("#pop") && !e.target.closest("thead th") && !e.target.closest("td.sel")) { $("pop").hidden = true; lista = null; }
+  if (!e.target.closest("#pop") && !e.target.closest("thead th") && !e.target.closest("td.sel")) $("pop").hidden = true;
 });
 function fechaHoraEnCelda(soloHora) {
   if (COLS[sel.c].k !== "fecha") return toast("Ctrl + ; escribe la fecha de hoy en la columna de la fecha.");
@@ -799,26 +802,37 @@ function confirmarDialogo(msg, si = "Eliminar") {
 // ================== detalle del reporte (panel de la derecha) ==================
 const angosta = matchMedia("(max-width:900px)");
 let FICHA = leerLS("ficha", true), ficha_ = "";
-const enFicha = () => $("ficha").contains(document.activeElement) && document.activeElement.matches("textarea,select");
+const enFicha = () => $("ficha").contains(document.activeElement) && document.activeElement.matches("textarea,select,.au-in");
 function verFicha(si, recordar) {
   $("app").classList.toggle("con-ficha", si && VISTA_ACT === "reportes");
   $("bFicha").setAttribute("aria-pressed", si);
   if (recordar) guardarLS("ficha", FICHA = si);
   if (si) { ficha_ = ""; pintarFicha(); }
 }
-const opciones = (xs, v) => (xs.includes(v) || v == null ? xs : [v, ...xs]).map(o => `<option ${o === v ? "selected" : ""}>${esc(o)}</option>`).join("");
+// lo que necesita un campo que se completa solo: sus opciones y, si la lista se puede ampliar, cómo agregar una
+const campoAuto = k => ({ops: () => COL[k].op(), lista: Autollenar.LISTAS[k], crear: Autollenar.LISTAS[k] && (v => agregarOpcion(k, v))});
+async function agregarOpcion(k, v) {
+  try {
+    const n = await Autollenar.agregar(api, CFG, k, v);
+    if (n) setTimeout(() => toast(`«${n}» ya está en la lista de ${Autollenar.LISTAS[k]}. La IA lo reconocerá en los mensajes.`), 900);
+    return n;
+  } catch (e) { toast(e.message, true); return null; }
+}
 function pintarFicha() {
   const F = $("ficha");
   if (!$("app").classList.contains("con-ficha")) return;
   const cerrar = `<button class="fc-x" data-f="cerrar" aria-label="Cerrar el detalle" title="Cerrar">${ICO("x")}</button>`;
   if (MARCADOS.size) {
+    if (enFicha() && Autollenar.abierto()) return;
     ficha_ = "";
+    const auto = (k, t) => `<label>${t}<input class="au-in" data-au="${k}" placeholder="Dejar como está"></label>`;
     const campo = (k, t, xs) => `<label>${t}<select data-varios="${k}"><option value="">Dejar como está</option>${xs.map(o => Array.isArray(o) ? `<option value="${o[0]}">${esc(o[1])}</option>` : `<option>${esc(o)}</option>`).join("")}</select></label>`;
     F.innerHTML = `<div class="fc-cab"><b>${plural(MARCADOS.size, "reporte elegido", "reportes elegidos")}</b>${cerrar}</div>
       <p class="fc-de">Lo que cambies aquí se aplica a todos los elegidos.</p>
-      <div class="fc-campos">${campo("estado", "Estado", CFG.estados.filter(e => e !== "Por revisar"))}${campo("prioridad", "Prioridad", CFG.prioridades)}${campo("tipo", "Tipo", CFG.tipos)}${campo("area", "Área", CFG.areas)}
-      ${campo("persona", "Quién reportó", CFG.personas)}${campo("tabla_id", "Mover a la hoja", TABLAS.filter(t => t.editable).map(t => [t.id, corto(t.nombre)]))}</div>
+      <div class="fc-campos">${campo("estado", "Estado", CFG.estados.filter(e => e !== "Por revisar"))}${campo("prioridad", "Prioridad", CFG.prioridades)}${auto("tipo", "Tipo")}${auto("area", "Área")}
+      ${auto("persona", "Quién reportó")}${campo("tabla_id", "Mover a la hoja", TABLAS.filter(t => t.editable).map(t => [t.id, corto(t.nombre)]))}</div>
       <div class="fc-mas"><button data-f="soltar">${ICO("x")}Ya no elegir ninguno</button><button data-f="borrar" class="rojo">${ICO("borrar")}Eliminar los elegidos</button></div>`;
+    F.querySelectorAll(".au-in").forEach(i => Autollenar.poner(i, {...campoAuto(i.dataset.au), valor: "", fin: v => v && cambiarVarios(i.dataset.au, v)}));
     return;
   }
   const f = VISTA[sel.r];
@@ -829,10 +843,10 @@ function pintarFicha() {
   }
   const firma = JSON.stringify([f.id, f.estado, f.revisar, f.mensaje, f.tipo, f.area, f.persona, f.prioridad, f.tabla_id, f.remitente, f.fecha]);
   if (firma === ficha_ || (enFicha() && ficha_.startsWith(`[${f.id},`) && document.activeElement.tagName === "TEXTAREA")) return;
-  const foco = enFicha() ? document.activeElement.dataset.k : null, mismo = ficha_.startsWith(`[${f.id},`), alto = F.scrollTop;
+  const foco = enFicha() ? document.activeElement.dataset.k || document.activeElement.dataset.au : null, llenando = Autollenar.estado(), mismo = ficha_.startsWith(`[${f.id},`), alto = F.scrollTop;
   ficha_ = firma;
   const puede = editableFila(f), no = puede ? "" : "disabled";
-  const campo = (k, t, xs) => `<label>${t}<select data-k="${k}" ${no}>${opciones(xs, texto(f, COL[k]))}</select></label>`;
+  const campo = (k, t) => `<label>${t}<input class="au-in" data-au="${k}" ${no}></label>`;
   const pasos = puede ? pasosDe(f) : [];
   F.innerHTML = `<div class="fc-cab"><b>Reporte ${f.id}</b>${pildora(f.estado, CLASE_ESTADO[f.estado])}${cerrar}</div>
     <p class="fc-de">${esc(fechaFacil(f.fecha))} · ${esc(f.canal)}${f.remitente ? " · " + esc(f.remitente) : ""}</p>
@@ -840,11 +854,14 @@ function pintarFicha() {
     ${puede && f.revisar ? `<div class="fc-duda"><b>¿La IA lo entendió bien?</b><p>Tuvo dudas. Corrige abajo lo que esté mal, o confirma si todo está bien.</p><button class="fc-bt prim" data-f="confirmar">${ICO("ok")}Los datos están bien</button></div>` : ""}
     <label>Qué reportaron<textarea data-k="mensaje" ${no}>${esc(f.mensaje)}</textarea></label>
     ${pasos.length && !f.revisar ? `<div class="fc-pasos"><h3>¿Qué sigue?</h3>${pasos.filter(([, ev]) => ev !== "cancelar").map(([d, ev]) => `<button class="fc-bt${ev === "iniciar" || ev === "terminar" ? " prim" : ""}" data-paso="${esc(d)}">${PASO[ev]}</button>`).join("")}</div>` : ""}
-    <div class="fc-campos">${campo("tipo", "Tipo", CFG.tipos)}${campo("area", "Área", CFG.areas)}${campo("persona", "Quién reportó", CFG.personas)}${campo("prioridad", "Prioridad", CFG.prioridades)}
+    <div class="fc-campos">${campo("tipo", "Tipo")}${campo("area", "Área")}${campo("persona", "Quién reportó")}${campo("prioridad", "Prioridad")}
       <label class="ancho">Guardado en la hoja<select data-k="tabla_id" ${no}>${TABLAS.filter(t => t.editable || t.id === f.tabla_id).map(t => `<option value="${t.id}" ${t.id === f.tabla_id ? "selected" : ""}>${esc(t.nombre)}</option>`).join("")}</select></label></div>
     <div class="fc-mas"><button data-f="historial">${ICO("reloj")}Ver historial</button>${puede ? `<button data-f="reclasificar">${ICO("ia")}Clasificar otra vez con la IA</button>
       ${pasos.some(([, ev]) => ev === "cancelar") ? `<button data-paso="Cancelado">${ICO("x")}Cancelar el reporte</button>` : ""}<button data-f="borrar" class="rojo">${ICO("borrar")}Eliminar</button>` : ""}</div>`;
-  if (foco) F.querySelector(`[data-k="${foco}"]`)?.focus();
+  F.querySelectorAll(".au-in").forEach(i => Autollenar.poner(i, {...campoAuto(i.dataset.au), valor: texto(f, COL[i.dataset.au]),
+    fin: v => { const x = FILAS.find(y => y.id === f.id); if (v != null && x) guardar(x, i.dataset.au, v); }}));
+  const otro = foco && F.querySelector(`[data-k="${foco}"],[data-au="${foco}"]`);
+  if (otro) otro.classList.contains("au-in") ? Autollenar.retomar(otro, llenando) : otro.focus();
   F.scrollTop = mismo ? alto : 0;
 }
 $("ficha").addEventListener("click", e => {
@@ -852,15 +869,15 @@ $("ficha").addEventListener("click", e => {
   if (b.dataset.paso) return guardar(VISTA[sel.r], "estado", b.dataset.paso);
   ({cerrar: () => { verFicha(false, !angosta.matches); R.focus(); }, soltar: () => { MARCADOS.clear(); dibujarTabla(); if (angosta.matches || !FICHA) verFicha(false); }, confirmar, reclasificar, historial, borrar})[b.dataset.f]();
 });
-$("ficha").addEventListener("change", async e => {
+async function cambiarVarios(k, valor) {
+  const elegidos = FILAS.filter(x => MARCADOS.has(x.id)), mios = elegidos.filter(editableFila), ajenos = elegidos.length - mios.length;
+  await guardarLote(mios.map(x => ({f: x, k, valor})), [], {aviso: `Listo: {n} de ${elegidos.length} reportes cambiaron.`});
+  if (ajenos) toast(`${plural(ajenos, "reporte es", "reportes son")} de otra persona y no se ${ajenos === 1 ? "cambió" : "cambiaron"}.`, true);
+}
+$("ficha").addEventListener("change", e => {
   const s = e.target, f = VISTA[sel.r];
-  if (s.dataset.varios) {
-    const k = s.dataset.varios, elegidos = FILAS.filter(x => MARCADOS.has(x.id)), mios = elegidos.filter(editableFila);
-    if (!s.value) return;
-    await guardarLote(mios.map(x => ({f: x, k, valor: s.value})), [], {aviso: `Listo: {n} de ${elegidos.length} reportes cambiaron.`});
-    if (mios.length < elegidos.length) toast(`${plural(elegidos.length - mios.length, "reporte es", "reportes son")} de otra persona y no se ${elegidos.length - mios.length === 1 ? "cambió" : "cambiaron"}.`, true);
-    return;
-  }
+  if (s.classList.contains("au-in")) return;       // esos avisan por su cuenta
+  if (s.dataset.varios) return s.value && cambiarVarios(s.dataset.varios, s.value);
   if (!f || !s.dataset.k) return;
   if (s.dataset.k === "mensaje" && !s.value.trim()) { s.value = f.mensaje; return toast("El mensaje no puede quedar vacío.", true); }
   guardar(f, s.dataset.k, s.value);
@@ -1039,7 +1056,7 @@ const ATAJOS = [
     ["Re Pág / Av Pág", "Subir / bajar una pantalla"], ["Ctrl+Re Pág / Ctrl+Av Pág", "Hoja anterior / siguiente"]]],
   ["Seleccionar", [["Shift+Flechas", "Ampliar la selección"], ["Shift+clic o arrastrar", "Elegir un rango"], ["Clic en la letra o el número", "Toda la columna o la fila (modo Excel)"],
     ["Ctrl+Espacio", "Toda la columna"], ["Shift+Espacio", "Toda la fila"], ["Ctrl+A", "Toda la lista"]]],
-  ["Escribir y editar", [["Escribir", "Reemplaza el contenido de la celda"], ["F2 o doble clic", "Editar lo que ya tiene"], ["Enter", "Guardar y bajar"], ["Esc", "Cancelar"],
+  ["Escribir y editar", [["Escribir y Tab", "En tipo, área, persona…: completa la palabra y pasa a la siguiente"], ["Escribir", "Reemplaza el contenido de la celda"], ["F2 o doble clic", "Editar lo que ya tiene"], ["Enter", "Guardar y bajar"], ["Esc", "Cancelar"],
     ["Alt+↓", "Abrir la lista de opciones"], ["Supr", "Borrar el contenido"], ["Retroceso", "Borrar y escribir de nuevo"], ["Ctrl+Enter", "Poner lo escrito en todas las celdas elegidas"],
     ["Ctrl+D", "Llenar hacia abajo (copia la primera fila)"], ["Ctrl+;", "Fecha de hoy (en Fecha/hora)"], ["Ctrl+Shift+;", "Hora actual"]]],
   ["Copiar y deshacer", [["Ctrl+C", "Copiar (se pega igual en Excel)"], ["Ctrl+X", "Cortar"], ["Ctrl+V", "Pegar. Si pegas varias filas de Excel al final, se crean reportes nuevos"],
@@ -1062,6 +1079,8 @@ function pintarAtajos(q = "") {
 const TAREAS = [   // qué quiere hacer la persona → botón que se lo muestra en la pantalla
   ["Registrar algo que pasó", "Escribe el mensaje tal cual; la IA llena lo demás.", "#bNuevo"],
   ["Cambiar o corregir un dato", "Haz clic en el reporte y cámbialo en el detalle. Se guarda solo.", "#ficha"],
+  ["Llenar rápido", "Elige una casilla, escribe las primeras letras y pulsa Tab: se completa y pasa a la siguiente.", "#tabla td.lista"],
+  ["Agregar un lugar, un tipo o una persona", "Escríbelo donde va y elige «Agregar». También en Más → Tipos, áreas y personas.", "#bMas"],
   ["Avisar que ya se atendió", "En el detalle: «Empezar a atender» y después «Marcar como atendido».", "#ficha"],
   ["Ver solo lo pendiente", "Los botones de colores muestran un estado a la vez.", "#chips"],
   ["Cambiar varios a la vez", "Marca las casillas de la izquierda y elige el cambio en el detalle.", "#marcaTodos"],
@@ -1094,9 +1113,9 @@ $("bMas").onclick = () => {
   const r = $("bMas").getBoundingClientRect();
   const o = (m, ic, txt, d = "", on = "") => `<button class="op ${on}" data-m="${m}"><span class="iz">${ICO(ic)}<span>${txt}${d ? `<small>${d}</small>` : ""}</span></span></button>`;
   abrirMenu(r.right - 320, r.bottom + 4, o("abrir", "abrir", "Traer un Excel…", "También puedes arrastrarlo a la pantalla") + o("reemplazar", "reemplazar", "Cambiar una palabra en todos…") + o("imprimir", "imprimir", "Imprimir la lista") + "<hr>"
-    + (EXCEL ? "" : o("columnas", "lista", "Elegir columnas…")) + o("excel", "xls", EXCEL ? "Volver a la lista sencilla" : "Modo Excel", EXCEL ? "Solo los datos esenciales" : "Celdas con letras y números, y todas las columnas") + o("tema", "tema", "Cambiar colores", "Ahora: " + NOM_TEMA[Tema.get()]) + "<hr>"
+    + (EXCEL ? "" : o("columnas", "lista", "Elegir columnas…")) + o("listas", "ficha", "Tipos, áreas y personas…", "Agregar o quitar opciones de las listas") + o("excel", "xls", EXCEL ? "Volver a la lista sencilla" : "Modo Excel", EXCEL ? "Solo los datos esenciales" : "Celdas con letras y números, y todas las columnas") + o("tema", "tema", "Cambiar colores", "Ahora: " + NOM_TEMA[Tema.get()]) + "<hr>"
     + o("ia", "ia", "Cómo clasifica la IA") + (CFG.yo.rol === "admin" ? o("pruebas", "mas", "Herramientas de prueba…") : ""),
-    m => ({abrir: () => $("archivo").click(), reemplazar: abrirReemplazar, imprimir: imprimir, columnas: elegirColumnas, excel: () => modoExcel(!EXCEL), tema: cambiarTema, ia: () => irHoja("modelo"), pruebas: () => $("dPruebas").showModal()})[m]());
+    m => ({abrir: () => $("archivo").click(), reemplazar: abrirReemplazar, imprimir: imprimir, columnas: elegirColumnas, listas: abrirListas, excel: () => modoExcel(!EXCEL), tema: cambiarTema, ia: () => irHoja("modelo"), pruebas: () => $("dPruebas").showModal()})[m]());
 };
 function modoExcel(si) {
   guardarLS("modoExcel", EXCEL = si); MARCADOS.clear(); ancla = null;
@@ -1113,8 +1132,33 @@ function elegirColumnas() {
   $("dColumnas").showModal();
 }
 
+// ---------- tipos, áreas y personas: qué opciones hay ----------
+async function abrirListas() {
+  const pintar = async () => {
+    const propias = await api("/api/catalogo"), n = {};
+    for (const f of FILAS) for (const k of ["tipo", "area", "persona"]) n[k + f[k]] = (n[k + f[k]] || 0) + 1;
+    $("listasL").innerHTML = [["tipo", "Tipos de reporte"], ["area", "Áreas"], ["persona", "Personas"]].map(([k, t]) => `<section><h3>${t}</h3><ul>${COL[k].op().map(v => {
+      const e = propias.find(x => x.campo === k && x.valor === v), u = n[k + v] || 0;
+      const no = !e ? "" : !e.puede_quitar ? `La agregó ${e.creado_por}` : u ? `En uso: ${plural(u, "reporte", "reportes")}` : "";
+      return `<li class="${e ? "propia" : ""}"><span>${esc(v)}</span><em title="Reportes">${u}</em>${e ? `<button type="button" data-quitar="${e.id}" ${no ? `disabled title="${esc(no)}"` : `title="Quitar «${esc(v)}»"`} aria-label="Quitar ${esc(v)}">${ICO("x")}</button>` : ""}</li>`;
+    }).join("")}</ul><div class="lt-mas"><input data-nueva="${k}" maxlength="40" placeholder="Agregar…" aria-label="Agregar a ${t}"><button type="button" data-ok="${k}" aria-label="Agregar">${ICO("mas")}</button></div></section>`).join("");
+  };
+  const sumar = async k => {
+    const i = $("listasL").querySelector(`[data-nueva="${k}"]`), v = i.value.trim(); if (!v) return i.focus();
+    const n = await agregarOpcion(k, v); if (!n) return;
+    await pintar(); refrescar(); $("listasL").querySelector(`[data-nueva="${k}"]`).focus();
+  };
+  $("listasL").onkeydown = e => { if (e.key === "Enter" && e.target.dataset.nueva) { e.preventDefault(); sumar(e.target.dataset.nueva); } };
+  $("listasL").onclick = async e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.ok) return sumar(b.dataset.ok);
+    try { Object.assign(CFG, (await api(`/api/catalogo/${b.dataset.quitar}`, {method: "DELETE"})).opciones); await pintar(); refrescar(); } catch (err) { toast(err.message, true); }
+  };
+  try { await pintar(); $("dListas").showModal(); } catch (e) { toast(e.message, true); }
+}
+
 // ================== qué reportes veo ==================
-function nuevoFiltro() { TOPE = TANDA; sel.r = 0; ancla = null; VISTA = []; refrescar(); R.scrollTop = 0; }
+function nuevoFiltro() { TOCADO = null; TOPE = TANDA; sel.r = 0; ancla = null; VISTA = []; refrescar(); R.scrollTop = 0; }
 function quitarFiltros() { filtros = {}; busqueda = ""; $("buscar").value = ""; nuevoFiltro(); }
 $("bSinFiltro").onclick = quitarFiltros;
 const CHIPS = {"Por revisar": "Por revisar", "Pendiente": "Pendientes", "En proceso": "En proceso", "Atendido": "Atendidos", "Cancelado": "Cancelados"};
@@ -1195,23 +1239,33 @@ function ponerTamano(z) {
 function cambiarTamano(z) { guardarLS("tamano", z); ponerTamano(z); }
 
 // ---------- nuevo reporte (con ayuda de la IA) ----------
-const PREV_VACIA = "<p>Aquí verás lo que entendió la IA. Podrás corregirlo después.</p>";
-$("bNuevo").onclick = () => { $("fNuevo").reset(); $("nPrev").innerHTML = PREV_VACIA; $("dNuevo").showModal(); $("nTexto").focus(); };
-let tn;
-$("nTexto").addEventListener("input", () => {     // mientras se escribe, se ve lo que entiende la IA
+let ELEGIDOS = {}, tn;                             // lo que la persona eligió: manda sobre la IA
+const CAMPOS_N = [["tipo", "Tipo"], ["area", "Área"], ["persona", "Quién reportó"], ["prioridad", "Prioridad"]];
+const marcaN = (k, cls, txt) => { const l = $("nPrev").querySelector(`[data-campo="${k}"]`); l.className = cls; l.querySelector("small").textContent = txt; };
+$("bNuevo").onclick = () => {
+  $("fNuevo").reset(); ELEGIDOS = {};
+  $("nPrev").innerHTML = CAMPOS_N.map(([k, t]) => `<label data-campo="${k}"><span>${t} <small></small></span><input class="au-in" data-au="${k}" placeholder="Lo llena la IA"></label>`).join("");
+  $("nPrev").querySelectorAll(".au-in").forEach(i => Autollenar.poner(i, {...campoAuto(i.dataset.au), valor: "", fin: v => {
+    if (v != null) { ELEGIDOS[i.dataset.au] = v; marcaN(i.dataset.au, "tuyo", "elegido por ti"); }
+  }}));
+  $("dNuevo").showModal(); $("nTexto").focus();
+};
+$("nTexto").addEventListener("input", () => {     // mientras se escribe, la IA llena lo que la persona no haya elegido
   clearTimeout(tn); tn = setTimeout(async () => {
-    const t = $("nTexto").value.trim(); if (t.length < 4) return $("nPrev").innerHTML = PREV_VACIA;
-    const c = await api("/api/clasificar", {method: "POST", body: {texto: t}}).catch(() => null);
+    const t = $("nTexto").value.trim(), c = t.length < 4 ? {} : await api("/api/clasificar", {method: "POST", body: {texto: t}}).catch(() => null);
     if (!c || t !== $("nTexto").value.trim()) return;
-    $("nPrev").innerHTML = [["tipo", "Tipo"], ["area", "Área"], ["persona", "Quién reportó"], ["prioridad", "Prioridad"]].map(([k, n]) =>
-      `<div class="${c.detalle[k].confianza < CFG.umbral ? "duda" : ""}"><span>${n}</span>${esc(c[k])}</div>`).join("");
+    for (const [k] of CAMPOS_N) if (!ELEGIDOS[k]) {
+      Autollenar.valor($("nPrev").querySelector(`[data-au="${k}"]`), c[k] || "");
+      const duda = c.detalle?.[k].confianza < CFG.umbral || c[k] === "Sin especificar";
+      marcaN(k, c[k] ? (duda ? "duda" : "ia") : "", c[k] ? (duda ? "revísalo" : "según la IA") : "");
+    }
   }, 350);
 });
 $("fNuevo").addEventListener("submit", async e => {
   if (e.submitter?.value !== "ok") return;
   e.preventDefault();
   try {
-    const r = await api("/api/ingresar", {method: "POST", body: {texto: $("nTexto").value, canal: $("nCanal").value, remitente: $("nRem").value, tabla_id: hojaParaNuevos()}});
+    const r = await api("/api/ingresar", {method: "POST", body: {texto: $("nTexto").value, canal: $("nCanal").value, remitente: $("nRem").value, elegidos: ELEGIDOS, tabla_id: hojaParaNuevos()}});
     $("dNuevo").close(); await cargar(); irA(r.id);
     toast(`Reporte ${r.id} guardado como «${r.tipo}».`);
   } catch (err) { toast(err.message, true); }

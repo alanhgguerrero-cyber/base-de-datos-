@@ -15,7 +15,8 @@ async function api(url, opt = {}) {
 const patch = (id, campo, valor) => api(`/api/reportes/${id}`, {method: "PATCH", body: {campo, valor}});
 const slug = s => String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
 const ico = (id, cls = "i") => `<svg class="${cls}"><use href="#${id}"/></svg>`;
-const icoTipo = t => ico("t-" + slug(t));
+const icoTipo = t => ico(t in C_TIPO ? "t-" + slug(t) : "t-otro");      // los tipos que agrega el equipo usan el dibujo general
+const colorTipo = t => C_TIPO[t] || "#64748b";
 const icoCanal = c => ico("c-" + slug(c));
 const local = s => { const [d, t = "0:0:0"] = String(s).split(" "); const [y, m, dd] = d.split("-").map(Number); const [h, mi, se] = t.split(":").map(Number); return new Date(y, m - 1, dd, h, mi || 0, se || 0); };
 const hoyTxt = () => { const d = new Date(), p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
@@ -86,7 +87,7 @@ const ondasSVG = `<div class="mar" aria-hidden="true">
   <svg class="o3" viewBox="0 0 2880 200" preserveAspectRatio="none"><path d="M0 120C240 80 480 80 720 120S1200 160 1440 120 1920 80 2160 120 2640 160 2880 120V200H0Z"/></svg></div>`;
 
 // ======================= datos =======================
-async function cargar() { D = await api("/api/tablero"); VERSION = D.version; }
+async function cargar() { D = await api("/api/tablero"); VERSION = D.version; if (CFG) Object.assign(CFG, D.opciones); }
 const PRI = {Alta: 0, Media: 1, Baja: 2};
 const orden = (a, b) => (b.vencido - a.vencido) || (PRI[a.prioridad] - PRI[b.prioridad]) || (local(a.fecha) - local(b.fecha));
 function grupos() {
@@ -197,7 +198,7 @@ async function refrescar() {
   const r = ruta();
   if (r.v === "inicio") vInicio(r, false);
   else if (r.v === "reportes") pintarLista(false);
-  else if (r.v === "reporte" && !DET.sucio) vDetalle(r, false);
+  else if (r.v === "reporte" && !DET.sucio && !Autollenar.abierto()) vDetalle(r, false);
 }
 
 // ======================= INICIO =======================
@@ -226,7 +227,7 @@ function vInicio(r, anim = true) {
     <span class="ic">${ico(i)}</span><b data-cuenta="${n}">0</b><span>${txt}</span></a>`).join("")}</section>
   <div class="grid2">
     <section class="caja"${e(5)}><header><h2>Urgentes ahora</h2>${urg.length ? `<a class="btn texto chico" href="#reportes/atender">Ver todos</a>` : ""}</header>
-      ${urg.length ? `<div class="lista-mini">${urg.sort(orden).slice(0, 5).map(f => `<a href="#reporte/${f.id}"><span class="ic" style="--c:${C_TIPO[f.tipo]}">${icoTipo(f.tipo)}</span>
+      ${urg.length ? `<div class="lista-mini">${urg.sort(orden).slice(0, 5).map(f => `<a href="#reporte/${f.id}"><span class="ic" style="--c:${colorTipo(f.tipo)}">${icoTipo(f.tipo)}</span>
         <span class="t"><b>${esc(f.tipo)}${f.area !== "Sin especificar" ? " · " + esc(f.area) : ""}</b><small>${esc(f.estado)} · llegó ${esc(hace(f.fecha))}</small></span>
         ${f.vencido ? `<span class="insignia ven">Vencido</span>` : ""}${ico("i-flecha")}</a>`).join("")}</div>`
         : `<div class="vacio">${ico("i-check")}<b>Nada urgente</b>Cuando llegue algo urgente aparecerá aquí.</div>`}
@@ -234,7 +235,7 @@ function vInicio(r, anim = true) {
     <section class="caja"${e(6)}><h2>Hoy en pocas palabras</h2>
       <ul class="resumen">${D.resumen_hoy.map(t => `<li>${esc(t)}</li>`).join("")}</ul>
       ${tipos.length ? `<h3 style="margin:18px 0 10px">Lo más reportado hoy</h3><div class="barras">${tipos.map(([t, n]) =>
-        `<div class="barra"><span>${esc(t)}</span><span class="pista"><i data-ancho="${n / max * 100}" style="background:${C_TIPO[t]}"></i></span><em>${n}</em></div>`).join("")}</div>` : ""}
+        `<div class="barra"><span>${esc(t)}</span><span class="pista"><i data-ancho="${n / max * 100}" style="background:${colorTipo(t)}"></i></span><em>${n}</em></div>`).join("")}</div>` : ""}
     </section>
   </div>
   <section class="caja" style="margin-top:18px"${e(7)}><header><h2>Lo que el sistema hizo solo</h2><span class="insignia ${D.piloto.activo ? "ok" : ""}"><span class="punto"></span>${D.piloto.activo ? "Piloto automático activo" : "Piloto apagado"}</span></header>
@@ -250,11 +251,23 @@ const CAMPOS = [["tipo", "Tipo de reporte", "tipos"], ["area", "¿Dónde?", "are
 let F = null, tIA = null;
 function borradorVacio() { return {texto: "", canal: "WhatsApp", remitente: "", elegidos: {}, ia: null, pensando: false, hoja: ""}; }
 function guardarBorrador() { try { localStorage.setItem("rep.borrador", JSON.stringify({...F, ia: null, pensando: false})); } catch {} }
+const otroCampo = k => `<input class="entrada au-in au-otro" data-au="${k}" placeholder="Escribir otro…" aria-label="Escribir otro">`;
+const cortas = xs => xs.length <= 12 ? xs : [...xs.slice(0, 11), xs.at(-1)];        // con listas largas, el resto se encuentra escribiendo
+/** Activa los campos «Escribir otro…» de `caja`; `elegir(campo, valor)` recibe lo que se escribió. */
+function activarOtros(caja, elegir) {
+  caja.querySelectorAll(".au-otro").forEach(i => {
+    const k = i.dataset.au, l = CAMPOS.find(c => c[0] === k)[2];
+    Autollenar.poner(i, {ops: () => CFG[l], valor: "", lista: Autollenar.LISTAS[k], fin: v => v != null && elegir(k, v), crear: async v => {
+      try { const n = await Autollenar.agregar(api, CFG, k, v); if (n) aviso(`«${n}» ya está en la lista de ${Autollenar.LISTAS[k]}.`); return n; } catch (e) { aviso(e.message, {err: true}); return null; }
+    }});
+  });
+}
+const pintarOtro = (caja, k, valor) => { const i = caja.querySelector(`.au-otro[data-au="${k}"]`); if (i) Autollenar.valor(i, valor && !caja.querySelector(`[data-campo="${k}"] [data-v="${CSS.escape(valor)}"]`) ? valor : ""); };
 function opcionesCampo(k, lista, compacto) {
-  if (k === "tipo" && !compacto) return `<div class="tiles" data-campo="tipo">${lista.map(v => `<button type="button" class="tile" style="--c:${C_TIPO[v]}" data-v="${esc(v)}" aria-pressed="false">
-      <span class="ic">${icoTipo(v)}</span>${esc(v)}</button>`).join("")}</div>`;
+  if (k === "tipo" && !compacto) return `<div class="tiles" data-campo="tipo">${cortas(lista).map(v => `<button type="button" class="tile" style="--c:${colorTipo(v)}" data-v="${esc(v)}" aria-pressed="false">
+      <span class="ic">${icoTipo(v)}</span>${esc(v)}</button>`).join("")}</div>${otroCampo(k)}`;
   if (k === "prioridad") return `<div class="segmento" data-campo="prioridad">${["Baja", "Media", "Alta"].map(v => `<button type="button" data-v="${v}" aria-pressed="false">${v}</button>`).join("")}</div>`;
-  return `<div class="chips" data-campo="${k}">${lista.map(v => `<button type="button" class="chip" data-v="${esc(v)}" aria-pressed="false">${k === "tipo" ? icoTipo(v) : ""}${esc(v)}</button>`).join("")}</div>`;
+  return `<div class="chips" data-campo="${k}">${cortas(lista).map(v => `<button type="button" class="chip" data-v="${esc(v)}" aria-pressed="false">${k === "tipo" ? icoTipo(v) : ""}${esc(v)}</button>`).join("")}</div>${otroCampo(k)}`;
 }
 function vNuevo() {
   if (!F) { try { F = {...borradorVacio(), ...JSON.parse(localStorage.getItem("rep.borrador") || "{}")}; } catch { F = borradorVacio(); } }
@@ -293,6 +306,7 @@ function vNuevo() {
     else F.elegidos[k] = v;
     guardarBorrador(); pintarNuevo();
   });
+  activarOtros($("fNuevo"), (k, v) => { F.elegidos[k] = v; guardarBorrador(); pintarNuevo(); });
   $("nLimpiar").onclick = () => { F = borradorVacio(); guardarBorrador(); vNuevo(); $("nTexto").focus(); };
   $("nGuardar").onclick = guardarNuevo;
   pintarNuevo();
@@ -311,6 +325,7 @@ function pintarNuevo() {
       if (k !== "canal" && !F.elegidos[k] && ia && b.dataset.v === ia[k] && b.classList.contains("tile"))
         b.insertAdjacentHTML("beforeend", `<span class="marca-ia" title="Sugerido por la IA">${ico("i-chispa")}</span>`);
     });
+    if (k !== "canal") pintarOtro($("fNuevo"), k, valor);
     const tag = $("tag-" + k); if (!tag) continue;
     tag.innerHTML = F.elegidos[k] ? `<span class="etiqueta-ia tuya">${ico("i-check")}Elegido por ti</span>`
       : ia ? `<span class="etiqueta-ia">${ico("i-chispa")}Sugerido por la IA · ${Math.round(ia.conf[k] * 100)}%</span>` : "";
@@ -401,7 +416,7 @@ function tarjeta(f, anim, i) {
   if (!puedeEditar(f)) acc = `<span class="insignia" title="Solo su dueño o un administrador lo cambian">${ico("i-llave-cand")}Solo lectura</span>`;
   const cuando = f.estado === "Atendido" && f.atendido_en ? `terminado ${hace(f.atendido_en)}` : `llegó ${hace(f.fecha)}`;
   return `<article class="tj${anim ? " entra" : ""}" style="--c:${C_BK[f.bucket] || "#888"};--i:${i}" data-id="${f.id}" tabindex="0" aria-label="Reporte ${f.id}: ${esc(f.tipo)}">
-    <span class="ic" style="--c:${C_TIPO[f.tipo]}">${icoTipo(f.tipo)}</span>
+    <span class="ic" style="--c:${colorTipo(f.tipo)}">${icoTipo(f.tipo)}</span>
     <div><h3>${esc(f.tipo)}${esc(lugar)} ${ins.join("")}</h3><p class="msg">${esc(f.mensaje)}</p>
       <div class="meta"><span>${icoCanal(f.canal)}${esc(f.canal)}</span><span>${f.persona !== "Sin especificar" ? "Reportó " + esc(f.persona) : "No dice quién reportó"}</span><span>${ico("i-reloj")}${esc(cuando)}</span><span>${ico("i-hoja")}${esc(nombreHoja(f.tabla_id))}</span><span>#${f.id}</span></div></div>
     <div class="acc">${acc}</div>${duda}</article>`;
@@ -472,7 +487,7 @@ async function vDetalle(r, anim = true) {
     : R.estado === "Cancelado" ? `<span class="insignia">Cancelado</span>` : R.vencido ? `<span class="insignia ven">Pasó su tiempo</span>` : `<span class="insignia ok">En tiempo</span>`;
   $("vista").innerHTML = `
   <a class="atras" href="#reportes/${tabDe}">${ico("i-atras")}Reportes</a>
-  <div class="det-cab"><span class="ic" style="--c:${C_TIPO[R.tipo]}">${icoTipo(R.tipo)}</span>
+  <div class="det-cab"><span class="ic" style="--c:${colorTipo(R.tipo)}">${icoTipo(R.tipo)}</span>
     <div class="t"><h1>${esc(R.tipo)}${R.area !== "Sin especificar" ? " · " + esc(R.area) : ""}</h1>
       <div class="ins"><span class="insignia" style="color:${C_BK[R.bucket]};background:color-mix(in srgb,${C_BK[R.bucket]} 13%,transparent)">${esc(BK[R.bucket])}</span>
         <span class="insignia">${esc(R.estado)}</span>${R.prioridad === "Alta" && R.bucket !== "urgente" ? `<span class="insignia urg">Urgente</span>` : ""}<span class="insignia">#${R.id}</span></div></div></div>
@@ -502,9 +517,10 @@ async function vDetalle(r, anim = true) {
       ${YO.rol === "admin" ? `<section class="caja"><h2>Eliminar</h2><p class="mut" style="margin-bottom:12px">Úsalo solo para duplicados o pruebas. No se puede deshacer.</p><button class="btn peligro" id="dBorrar">${ico("i-basura")}Eliminar reporte</button></section>` : ""}
     </div>
   </div>`;
+  activarOtros($("dCampos"), (k, v) => { DET.edit[k] = v; pintarCampos(); });
   pintarCampos();
   $("dCampos").onclick = e => { const b = e.target.closest("[data-v]"); if (!b || !R.editable) return; DET.edit[b.closest("[data-campo]").dataset.campo] = b.dataset.v; pintarCampos(); };
-  if (!R.editable) { $("dCampos").querySelectorAll("button").forEach(b => b.disabled = true); $("dGuardar").hidden = true; }
+  if (!R.editable) { $("dCampos").querySelectorAll("button,input").forEach(b => b.disabled = true); $("dGuardar").hidden = true; }
   $("dGuardar").onclick = guardarDetalle;
   $("dDescartar").onclick = () => { DET.edit = {tipo: R.tipo, area: R.area, persona: R.persona, prioridad: R.prioridad}; pintarCampos(); };
   $("dAcc").onclick = async e => {
@@ -525,6 +541,7 @@ async function vDetalle(r, anim = true) {
 function pintarCampos() {
   const R = DET.R;
   document.querySelectorAll("#dCampos [data-campo]").forEach(g => g.querySelectorAll("[data-v]").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === DET.edit[g.dataset.campo])));
+  CAMPOS.forEach(([k]) => pintarOtro($("dCampos"), k, DET.edit[k]));
   DET.sucio = Object.keys(DET.edit).some(k => DET.edit[k] !== R[k]);
   $("dGuardar").disabled = !DET.sucio; $("dDescartar").hidden = !DET.sucio;
 }

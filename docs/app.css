@@ -233,3 +233,7 @@ main#vista{padding:30px clamp(16px,4vw,48px) 72px;max-width:1240px;width:100%;ou
 .soltar span{flex:1;min-width:180px}
 .nota-hoja{display:flex;gap:12px;align-items:center;padding:12px 16px;border-radius:14px;background:var(--ambar-s);color:var(--tinta);margin-bottom:16px}
 .nota-hoja svg.i{color:var(--ambar)}
+
+/* «Escribir otro…»: para lo que no está en los botones */
+.campo .au{max-width:320px}
+.au>.au-otro{min-height:42px;padding:7px 14px;font-size:15px}

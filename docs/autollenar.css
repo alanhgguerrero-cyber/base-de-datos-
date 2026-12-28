@@ -1,0 +1,37 @@
+/* Campo que se completa solo (autollenar.js). Usa los colores de estilo.css y ui.css. */
+.au{position:relative;display:block;width:100%}
+.au>input{width:100%}
+.au:has(>.au-in:not(:disabled))::after{content:"";position:absolute;right:14px;top:50%;width:7px;height:7px;margin-top:-6px;border:solid var(--mut);border-width:0 2px 2px 0;transform:rotate(45deg);pointer-events:none}
+.au>.au-in{padding-right:32px;text-overflow:ellipsis}
+.au-fan{position:absolute;inset:0;z-index:6;display:flex;align-items:center;pointer-events:none;white-space:pre;overflow:hidden;color:var(--mut);border:0 solid transparent}
+.au-fan i{font-style:normal;visibility:hidden}
+.au-pop{position:fixed;z-index:80;overflow:auto;max-width:min(380px,calc(100vw - 16px));padding:5px;background:var(--sup);color:var(--tinta);border:1px solid var(--linea2);border-radius:12px;box-shadow:0 12px 34px rgba(4,15,18,.22);font-size:15px;font-weight:400;line-height:1.35}
+.au-op{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:38px;padding:6px 11px;border-radius:8px;cursor:pointer}
+.au-op:hover{background:var(--cab,var(--pri-s))}
+.au-op.act{background:var(--pri-s)}
+.au-op small{color:var(--mut);font-size:13px}
+.au-mas{color:var(--pri-t);font-weight:600}
+.au-op+.au-mas{margin-top:4px;border-top:1px solid var(--linea);border-radius:0 0 8px 8px}
+.au-pop kbd{font:600 12px/1 ui-monospace,Consolas,monospace;padding:4px 7px;border:1px solid var(--linea2);border-bottom-width:2px;border-radius:6px;background:var(--sup);color:var(--mut)}
+.au-nada,.au-pie{padding:9px 11px;color:var(--mut);font-size:13.5px}
+.au-pie{position:sticky;bottom:-5px;background:var(--sup);border-top:1px solid var(--linea);margin-top:4px}
+.au-pop.aviso{animation:au-no .3s}
+@keyframes au-no{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+@media(prefers-reduced-motion:reduce){.au-pop.aviso{animation:none;outline:2px solid var(--pri)}}
+@media(pointer:coarse){.au-op{min-height:46px}}
+@media print{.au-pop{display:none}}
+
+.au-d{border:0;border-radius:16px;padding:0;width:min(480px,94vw);background:var(--sup);color:var(--tinta);box-shadow:0 24px 60px rgba(0,0,0,.35)}
+.au-d::backdrop{background:rgba(4,15,18,.45)}
+.au-d form{padding:22px 24px;display:grid;gap:14px}
+.au-d h2{margin:0;font-size:20px;letter-spacing:-.015em}
+.au-d p{margin:0;color:var(--mut)}
+.au-ban{display:grid;gap:8px}
+.au-ban label{display:flex;align-items:center;gap:12px;padding:10px 14px;border:1px solid var(--linea2);border-radius:12px;cursor:pointer;font-weight:400}
+.au-ban label:has(:checked){border-color:var(--pri);background:var(--pri-s)}
+.au-ban input{width:18px;height:18px;margin:0;flex:none;accent-color:var(--pri)}
+.au-ban span{display:grid}
+.au-ban small{color:var(--mut);font-size:13.5px}
+.au-acc{display:flex;justify-content:flex-end;gap:8px}
+.au-acc button{font:inherit;font-weight:600;min-height:42px;padding:6px 16px;border-radius:10px;border:1px solid var(--linea2);background:var(--sup);color:var(--tinta);cursor:pointer}
+.au-acc .prim{background:var(--pri);border-color:var(--pri);color:var(--sobre-pri,#fff)}

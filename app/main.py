@@ -337,9 +337,14 @@ def auth_volver(prov: str, request: Request, code: str = "", state: str = "", er
 
 
 # ---------- reportes ----------
+def opciones() -> dict:
+    o = svc.opciones()
+    return {"tipos": o["tipo"], "areas": o["area"], "personas": o["persona"]}
+
+
 @app.get("/api/config")
 def config(request: Request):
-    return {"tipos": catalogos.TIPOS, "areas": catalogos.AREAS, "personas": catalogos.PERSONAS,
+    return {**opciones(),
             "prioridades": catalogos.PRIORIDADES, "canales": catalogos.CANALES,
             "estados": automata.ESTADOS, "buckets": catalogos.BUCKETS,
             "transiciones": {e: automata.siguientes(e) for e in automata.ESTADOS},
@@ -352,7 +357,36 @@ def config(request: Request):
 def reportes():
     return {"version": svc.db.version(), "filas": svc.db.listar(),
             "simulador": {"activo": svc.sim_activo, "intervalo": svc.sim_intervalo},
-            "entrenando": svc.entrenando}
+            "entrenando": svc.entrenando, "opciones": opciones()}
+
+
+# ---------- listas de opciones (tipos, áreas y personas que agrega el equipo) ----------
+class Opcion(BaseModel):
+    campo: str
+    valor: str
+    bandeja: str = ""
+
+
+@app.get("/api/catalogo")
+def catalogo(request: Request):
+    u = yo(request)
+    return [{**e, "puede_quitar": u["rol"] == "admin" or e["creador_id"] == u["id"]} for e in svc.db.catalogo()]
+
+
+@app.post("/api/catalogo")
+def agregar_opcion(o: Opcion, request: Request):
+    u = yo(request)
+    return {"valor": svc.agregar_opcion(o.campo, o.valor, u["nombre"], u["id"], o.bandeja), "opciones": opciones()}
+
+
+@app.delete("/api/catalogo/{oid}")
+def quitar_opcion(oid: int, request: Request):
+    u = yo(request)
+    e = next((x for x in svc.db.catalogo() if x["id"] == oid), None)
+    if e and u["rol"] != "admin" and e["creador_id"] != u["id"]:
+        raise SinPermiso("Solo la puede quitar quien la agregó o un administrador.")
+    svc.quitar_opcion(oid)
+    return {"opciones": opciones()}
 
 
 @app.get("/api/version")
@@ -558,7 +592,7 @@ async def importar_archivo(request: Request, nombre: str = "archivo.xlsx", modo:
     u = yo(request)
     datos = await request.body()
     try:
-        filas, info = importar.leer(nombre, datos)
+        filas, info = importar.leer(nombre, datos, svc.opciones())
     except importar.ErrorImportar as e:
         raise ErrorValidacion(str(e)) from None
     if not filas:
@@ -584,7 +618,7 @@ async def importar_archivo(request: Request, nombre: str = "archivo.xlsx", modo:
 @app.post("/api/clasificar")
 def clasificar(m: Mensaje):
     """Solo predice, sin guardar: sugerencias en vivo del formulario."""
-    return svc.ia.clasificar(m.texto)
+    return svc.clasificar(m.texto)
 
 
 @app.patch("/api/reportes/{rid}")
@@ -618,7 +652,7 @@ def detalle(rid: int, request: Request):
     h = svc.db.historial(rid)
     r = analitica.enriquecer([r], [{**x, "reporte_id": rid} for x in h])[0]
     r["historial"] = h
-    r["ia"] = svc.ia.predecir(r["mensaje"])
+    r["ia"] = svc.clasificar(r["mensaje"])["detalle"]
     hoja = svc.db.tabla(r["tabla_id"])
     r["hoja"] = hoja_publica(hoja, u) if hoja else None
     r["editable"] = hoja_editable(u, hoja)
@@ -709,6 +743,7 @@ def tablero(request: Request):
     return {"version": svc.db.version(), "filas": filas, "kpi": analitica.indicadores(filas),
             "resumen_hoy": analitica.resumen_texto(hoy, "hoy"), "piloto": piloto.resumen(),
             "hoy": {"total": len(hoy), "por_tipo": dict(analitica.Counter(f["tipo"] for f in hoy).most_common())},
+            "opciones": opciones(),
             "hojas": {h["id"]: hoja_publica(h, yo(request)) for h in svc.db.tablas()},
             "proyectos": [proyecto_publico(x, yo(request)) for x in svc.db.proyectos()]}
 

@@ -205,10 +205,13 @@ def crear(filas, historial, periodo="todo", metricas=None, desde=None, hasta=Non
         fila += 2
         return ini, fin
 
+    def con_nuevos(lista, clave):               # también las opciones que agregó el equipo, para que el total cuadre
+        return lista[:-1] + sorted({f[clave] for f in filas if f.get(clave)} - set(lista)) + lista[-1:]
+
     bloques = {}
-    bloques["tipo"] = tabla("Reportes por tipo", "tipo", TIPOS)
-    bloques["area"] = tabla("Reportes por área", "area", AREAS)
-    bloques["persona"] = tabla("Reportes por persona", "persona", PERSONAS)
+    bloques["tipo"] = tabla("Reportes por tipo", "tipo", con_nuevos(TIPOS, "tipo"))
+    bloques["area"] = tabla("Reportes por área", "area", con_nuevos(AREAS, "area"))
+    bloques["persona"] = tabla("Reportes por persona", "persona", con_nuevos(PERSONAS, "persona"))
     bloques["bucket"] = tabla("Reportes por bandeja", "bucket", [b["nombre"] for b in BUCKETS])
     tabla("Reportes por prioridad", "prioridad", PRIORIDADES)
     canales = [c for c in CANALES if any(f["canal"] == c for f in filas)] or CANALES[:4]

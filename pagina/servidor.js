@@ -23,10 +23,28 @@
     persona: C.personas.filter(x => x !== SE).map(x => [new RegExp("\\b" + norm(x) + "\\b"), x]),
     prioridad: [[/urge|urgente|\bya\b|ahorita|de inmediato|fuga|tirando agua|sospech|pele|desmay/, "Alta"], [/manana|viernes|lunes|proxima semana|cuando puedan|no es urgente/, "Baja"]],
   };
+  // tipos, áreas y personas que agrega quien prueba la demostración
+  const LISTA = {tipo: C.tipos, area: C.areas, persona: C.personas}, opcion = (k, v) => CAMPOS[k].find(x => norm(x) === norm(v));
+  const sumar = e => LISTA[e.campo].splice(-1, 0, e.valor), opciones = () => ({tipos: C.tipos, areas: C.areas, personas: C.personas});
+  function agregarOpcion({campo, valor, bandeja}) {
+    if (!LISTA[campo]) falla("A esa lista no se le pueden agregar opciones.");
+    valor = String(valor || "").trim().replace(/\s+/g, " "); let v = opcion(campo, valor);
+    if (!v) {
+      if (!/^[\p{L}\p{N}]/u.test(valor) || valor.length > 40) falla("Escribe un nombre de hasta 40 letras, que empiece con letra o número.");
+      const e = {id: S.idE = (S.idE || 0) + 1, campo, valor: v = valor, bandeja: campo === "tipo" ? bandeja || "" : "", creado_por: S.yo.nombre, creador_id: 1, creado: ahora()}; S.extra.push(e); sumar(e);
+    }
+    return {valor: v, opciones: opciones()};
+  }
+  function quitarOpcion(id) {
+    const e = S.extra.find(x => x.id === +id) || falla("Esa opción ya no existe."), n = S.filas.filter(f => f[e.campo] === e.valor).length;
+    if (n) falla(`«${e.valor}» está en ${n} ${n === 1 ? "reporte" : "reportes"}. Cámbialos primero y después la quitas.`);
+    S.extra = S.extra.filter(x => x !== e); LISTA[e.campo].splice(LISTA[e.campo].indexOf(e.valor), 1); return {opciones: opciones()};
+  }
   function clasificar(texto) {
     const t = norm(texto).replace("ya no hay", "no hay"), out = {}, detalle = {};
     for (const k in CAMPOS) {
-      const r = REGLAS[k].find(([re]) => re.test(t)), base = {tipo: "Otro", area: SE, persona: SE, prioridad: "Media"}[k];
+      const e = S.extra?.filter(x => x.campo === k && ` ${t} `.includes(` ${norm(x.valor)} `)).sort((a, b) => b.valor.length - a.valor.length)[0];
+      const r = e ? [0, e.valor] : REGLAS[k].find(([re]) => re.test(t)), base = {tipo: "Otro", area: SE, persona: SE, prioridad: "Media"}[k];
       const v = r ? r[1] : base, conf = r ? .93 : k === "tipo" ? .45 : .88, otros = CAMPOS[k].filter(x => x !== v).slice(0, 2);
       out[k] = v; detalle[k] = {valor: v, confianza: conf, alternativas: [[v, conf], [otros[0], (1 - conf) * .7], [otros[1], (1 - conf) * .3]]};
     }
@@ -37,7 +55,7 @@
   const dudas = (v, det, eleg) => Object.keys(CAMPOS).some(k => !eleg[k] && (det[k].confianza < C.umbral || (k === "tipo" && v[k] === "Otro") || ((k === "area" || k === "persona") && v[k] === SE)));
   function bucket(tipo, pri, rev) {
     if (tipo === "Seguridad" || pri === "Alta") return "urgente";
-    return rev || tipo === "Otro" ? "revision" : {"Falta garrafón": "logistica", "Traslado": "logistica", "Evento": "eventos", "Mantenimiento": "instalaciones", "Limpieza": "instalaciones", "Objeto perdido": "perdidos"}[tipo];
+    return rev || tipo === "Otro" ? "revision" : {"Falta garrafón": "logistica", "Traslado": "logistica", "Evento": "eventos", "Mantenimiento": "instalaciones", "Limpieza": "instalaciones", "Objeto perdido": "perdidos"}[tipo] || S.extra.find(e => e.campo === "tipo" && e.valor === tipo)?.bandeja || "revision";
   }
   function camino(a, b) {
     const cola = [[a, []]], visto = new Set([a]);
@@ -64,7 +82,7 @@
   function ingresar(texto, canal, remitente, usuario, elegidos = {}, hoja, fecha) {
     texto = String(texto || "").trim(); if (!texto) falla("Escribe qué pasó.");
     const c = clasificar(texto), v = {}, el = {};
-    for (const k in CAMPOS) { if (elegidos[k] && CAMPOS[k].includes(elegidos[k])) el[k] = elegidos[k]; v[k] = el[k] || c[k]; }
+    for (const k in CAMPOS) { const o = elegidos[k] && opcion(k, elegidos[k]); if (o) el[k] = o; v[k] = el[k] || c[k]; }
     const revisar = dudas(v, c.detalle, el), f = fecha || ahora();
     const r = {id: ++S.idR, fecha: f, canal: C.canales.includes(canal) ? canal : "Formulario", remitente: remitente || "", mensaje: texto, ...v, bucket: bucket(v.tipo, v.prioridad, revisar),
       confianza: c.confianza, revisar, estado: revisar ? "Por revisar" : "Pendiente", actualizado: f, tabla_id: hoja || entrada(f)};
@@ -78,7 +96,7 @@
       if (!C.estados.includes(valor)) falla("Estado no válido.");
       const p = camino(r.estado, valor); if (p.length && r.estado === "Por revisar") { r.revisar = false; r.bucket = bucket(r.tipo, r.prioridad, false); } p.forEach(x => mover(...x));
     } else if (CAMPOS[campo]) {
-      if (!CAMPOS[campo].includes(valor)) falla(`«${valor}» no está en la lista: ${CAMPOS[campo].join(", ")}`);
+      valor = opcion(campo, valor) || falla(`«${valor}» no está en la lista: ${CAMPOS[campo].join(", ")}`);
       r[campo] = valor; r.revisar = false; r.bucket = bucket(r.tipo, r.prioridad, false); S.corr++; if (r.estado === "Por revisar") mover("corregir", "Pendiente");
     } else if (campo === "fecha") r.fecha = leerFecha(valor);
     else if (campo === "canal") r.canal = C.canales.includes(valor) ? valor : falla("Canal no válido.");
@@ -106,7 +124,7 @@
     ["WhatsApp", "+52 55 5555 0131", "Andrea: se fundió la lámpara del edificio A, no prende"], ["Correo", "diego@ejemplo.mx", "Soy Diego, hay mucha basura en la plaza sur después del evento"], ["WhatsApp", "+52 55 5555 0190", "a qué hora cierran?"],
     ["Radio", "Recepción", "Carla pide llevar 2 garrafones al edificio A"], ["WhatsApp", "+52 55 5555 0177", "Diego dice que la puerta de acceso 1 no cierra"], ["En persona", "Recepción", "Bruno perdió unas llaves en la plaza norte"]];
   function sembrar() {
-    S = {rev: 1, idR: 0, idH: 0, idP: 0, idU: 3, corr: 4, tocado: false, dia: hoy(), filas: [], hist: [], hojas: [], proy: [], sim: {activo: false, intervalo: 6},
+    S = {extra: [], rev: 1, idR: 0, idH: 0, idP: 0, idU: 3, corr: 4, tocado: false, dia: hoy(), filas: [], hist: [], hojas: [], proy: [], sim: {activo: false, intervalo: 6},
       yo: {id: 1, nombre: "Visitante Demo", usuario: "visitante", correo: "", rol: "admin", origen: "local", activo: true, tema: null, creado: ahora(), ultimo_acceso: ahora()}};
     S.usuarios = [S.yo, {...S.yo, id: 2, nombre: "Carla Ríos", usuario: "carla", rol: "equipo"}, {...S.yo, id: 3, nombre: "Bruno Vega", usuario: "bruno", rol: "equipo", ultimo_acceso: null}];
     const t0 = Date.now(), ini = leer(hoy()).getTime();
@@ -124,7 +142,7 @@
   }
   try { S = JSON.parse(localStorage.getItem(CLAVE)); } catch {}
   if (!S || (!S.tocado && S.dia !== hoy())) sembrar();
-  S.sim.activo = false;
+  S.sim.activo = false; S.extra ||= []; S.extra.forEach(sumar);
 
   // ---------- vistas ----------
   function enriquecer(r) {
@@ -145,7 +163,7 @@
     const res = h.length ? [`Se registraron ${h.length} reportes de hoy: ${at.length} ya se atendieron, ${ab.length} siguen abiertos.`] : ["No hay reportes de hoy."];
     if (tp.length) res.push(`Lo más reportado fue «${tp[0][0]}» (${tp[0][1]}).`); if (ar.length) res.push(`El área con más reportes fue ${ar[0][0]} (${ar[0][1]}).`);
     const urg = ab.filter(f => f.bucket === "urgente").length; res.push(urg ? `Hay ${urg} reportes urgentes sin terminar.` : "No quedan reportes urgentes sin terminar.");
-    return {version: "d" + S.rev, filas: fs, kpi: {total: fs.length, vencidos: fs.filter(f => f.vencido).length}, resumen_hoy: res, hoy: {total: h.length, por_tipo: Object.fromEntries(tp)},
+    return {version: "d" + S.rev, opciones: opciones(), filas: fs, kpi: {total: fs.length, vencidos: fs.filter(f => f.vencido).length}, resumen_hoy: res, hoy: {total: h.length, por_tipo: Object.fromEntries(tp)},
       hojas: Object.fromEntries(hojas().map(x => [x.id, x])), proyectos: proys(), piloto: {activo: true, proximo_informe: txt(prox).slice(0, 16), informes: [], eventos: S.eventos, vencidos: 0, correcciones: {total: S.corr, nuevas: S.corr}}};
   }
 
@@ -207,10 +225,11 @@
   const ajustarHojas = b => { const hs = (b.hojas || []).filter(i => S.hojas.some(h => h.id === i)); if (!hs.length) falla("Elige al menos una hoja para el proyecto."); return hs; };
   const RUTAS = [
     ["GET", /^config$/, () => ({...C, yo: S.yo})], ["GET", /^version$/, () => ({version: "d" + S.rev, entrenando: false})], ["GET", /^tablero$/, tablero], ["GET", /^piloto$/, () => tablero().piloto],
-    ["GET", /^reportes$/, () => ({version: "d" + S.rev, filas: [...S.filas].reverse(), simulador: S.sim, entrenando: false})], ["GET", /^tablas$/, hojas], ["GET", /^proyectos$/, proys], ["GET", /^usuarios$/, () => S.usuarios],
+    ["GET", /^reportes$/, () => ({version: "d" + S.rev, opciones: opciones(), filas: [...S.filas].reverse(), simulador: S.sim, entrenando: false})], ["GET", /^tablas$/, hojas], ["GET", /^proyectos$/, proys], ["GET", /^usuarios$/, () => S.usuarios],
     ["GET", /^reportes\/(\d+)\/historial$/, id => S.hist.filter(h => h.reporte_id === +id)],
     ["GET", /^reportes\/(\d+)$/, id => { const r = rep(id); return {...enriquecer(r), historial: S.hist.filter(h => h.reporte_id === r.id), ia: clasificar(r.mensaje).detalle, editable: true, hoja: hojaP(S.hojas.find(h => h.id === r.tabla_id))}; }],
     ["GET", /^modelo$/, () => ({entrenando: false, error: "", correcciones: {total: S.corr, nuevas: S.corr}, metricas: {entrenado: "sistema completo", ejemplos_sinteticos: 8000, correcciones_humanas: 0, segundos: 21, prueba_sintetica: {tipo: 1, area: .963, persona: .998, prioridad: .993}, prueba_externa: {tipo: .95, area: 1, persona: 1, n: 20, fallos: []}}})],
+    ["GET", /^catalogo$/, () => S.extra.map(e => ({...e, puede_quitar: true}))], ["POST", /^catalogo$/, (_, b) => agregarOpcion(b), 1], ["DELETE", /^catalogo\/(\d+)$/, quitarOpcion, 1],
     ["POST", /^clasificar$/, (_, b) => clasificar(b.texto)], ["POST", /^ingresar$/, (_, b) => ingresar(b.texto, b.canal, b.remitente, S.yo.nombre, b.elegidos || {}, mia(b.tabla_id)), 1],
     ["POST", /^reportes\/lote$/, (_, b) => { const o = {filas: [], creados: [], errores: []};
       b.cambios.forEach((c, i) => { try { o.filas.push(editar(c.id, c.campo, c.valor)); } catch (e) { o.errores.push({i, id: c.id, campo: c.campo, error: e.message}); } });

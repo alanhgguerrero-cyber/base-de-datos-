@@ -1,9 +1,9 @@
-"""Catálogos del sistema: la única fuente de verdad de tipos, áreas, personas y buckets.
+"""Catálogos de fábrica: tipos, áreas, personas y bandejas con los que arranca el sistema.
 
-Para agregar un área, persona o tipo nuevo:
-  1. agrégalo aquí,
-  2. agrega sus formas de escribirse en `sintetico.py`,
-  3. reentrena el modelo (botón "Reentrenar" en la pestaña IA, o `python -m sistema.modelo`).
+El equipo agrega los suyos desde la pantalla (se guardan en la tabla `catalogo`) y
+`Servicio.opciones()` junta los dos. Los de aquí son los que la red neuronal conoce desde el inicio;
+para sumar uno de fábrica, agrega también sus formas de escribirse en `sintetico.py` y reentrena
+(`python -m sistema.modelo`). El último de cada lista es el comodín: «Otro» o «Sin especificar».
 """
 
 TIPOS = ["Falta garrafón", "Traslado", "Evento", "Limpieza", "Mantenimiento",
@@ -45,13 +45,15 @@ _POR_TIPO = {
 }
 
 
-def asignar_bucket(tipo: str, prioridad: str, revisar: bool) -> str:
-    """Regla de enrutamiento. Lo urgente gana incluso si la IA duda: es más seguro."""
+def asignar_bucket(tipo: str, prioridad: str, revisar: bool, extra: dict | None = None) -> str:
+    """Regla de enrutamiento. Lo urgente gana incluso si la IA duda: es más seguro.
+    `extra` dice a qué bandeja van los tipos que agregó el equipo."""
+    por_tipo = {**_POR_TIPO, **(extra or {})}
     if tipo == "Seguridad" or prioridad == "Alta":
         return "urgente"
-    if revisar or tipo not in _POR_TIPO:
+    if revisar or tipo not in por_tipo:
         return "revision"
-    return _POR_TIPO[tipo]
+    return por_tipo[tipo]
 
 # ---------- Tiempo objetivo para resolver un reporte, según su prioridad (minutos) ----------
 # Ajústalos a lo que acuerde el equipo. Se usan para marcar "Vencido" y medir "a tiempo".

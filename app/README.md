@@ -41,7 +41,7 @@ python -m uvicorn main:app --port 8000
 En Mac, usa `python3` y `pip3`.
 
 - La primera vez, la hoja se llena con 30 reportes sintéticos. Con `SEMBRAR=0` arranca vacía.
-- Pruebas: `pip install -r requirements-dev.txt` y luego `python -m pytest -q` (62 pruebas).
+- Pruebas: `pip install -r requirements-dev.txt` y luego `python -m pytest -q` (70 pruebas).
 
 ## Cuentas y permisos
 
@@ -180,6 +180,24 @@ Muestra todos los reportes en una sola pantalla. No hace falta saber Excel: lo q
 | **Detalle (derecha)** | Al hacer clic en un reporte se ven sus datos, se corrigen y se elige qué sigue: *Empezar a atender*, *Marcar como atendido*… En el celular sube desde abajo. |
 | **Abajo** | En qué hoja se está: *Todos*, *Hoy*, *Mis hojas*, *Otros días*, *Del equipo*, *Proyectos* y *Crear*. Son siempre los mismos botones, aunque haya cientos de hojas; los que agrupan varias abren una lista con buscador. A la derecha, **A−** y **A+** cambian el tamaño del texto. |
 
+### Llenar rápido con Tab
+
+En tipo, área, quién reportó, prioridad, estado y las demás columnas con opciones, haz clic en la casilla y escribe las primeras letras. Lo que falta aparece en gris.
+
+| Tecla | Qué hace |
+|---|---|
+| **Tab** | Completa la palabra, la guarda y pasa a la casilla siguiente. |
+| **Enter** | Completa, guarda y baja al siguiente reporte. |
+| **↓** y **↑** | Recorren las opciones. |
+| **Esc** | Deja lo que había. |
+
+- No importan los acentos ni las mayúsculas. También sirven las iniciales (`fg` → *Falta garrafón*) y las palabras cortadas (`expl c` → *Explanada Central*). Si hay una falta de ortografía, pregunta «¿Quisiste decir…?».
+- **Para agregar algo que no está en la lista,** escríbelo y pulsa **Enter** en *Agregar «…»*. Tab nunca agrega, para que un error de dedo no termine en la lista.
+- **Registro seguido:** en la fila nueva, escribe el mensaje y pulsa **Tab**. El reporte se crea y puedes seguir con su tipo, su área y lo demás.
+- Funciona igual en el detalle, en el cuadro *Nuevo reporte* y en la pantalla sencilla (*Escribir otro…*).
+
+### Otras acciones
+
 - **Cambiar varios reportes a la vez:** marca sus casillas y elige el cambio en el detalle.
 - **Si algo sale mal:** el aviso que aparece después de cada cambio trae un botón *Deshacer*.
 - **Ayuda** (o **F1**): lista de tareas comunes, cada una con un botón *Mostrar* que señala dónde se hace.
@@ -191,9 +209,9 @@ Para quien prefiere trabajar como en Excel: **Más → Modo Excel**. Muestra let
 | Columna | Cómo se edita |
 |---|---|
 | Fecha/hora | Se escribe, p. ej. `21/12/2026 14:30`. **Ctrl+;** pone la fecha de hoy. |
-| Canal, Tipo, Área, Persona, Prioridad, Bandeja, Revisar | Lista de opciones: **Alt+↓**, o empezar a escribir para filtrarla. |
+| Canal, Tipo, Área, Persona, Prioridad, Bandeja, Revisar | Escribe las primeras letras y pulsa **Tab**, o abre la lista con **Alt+↓**. |
 | Estado | Se puede elegir cualquier estado alcanzable. El autómata registra cada paso intermedio (p. ej. *Pendiente → En proceso → Atendido*). |
-| Mensaje, Remitente | Texto libre. |
+| Mensaje, Remitente | Texto libre. En Remitente se sugieren los que ya se han usado. |
 | Hoja | Mueve el reporte a otra hoja (también con clic derecho). |
 | ID y Confianza IA | Los pone el sistema; no se cambian. |
 
@@ -327,6 +345,14 @@ docker run -d -p 8000:8000 -v reportes-datos:/datos \
 - SQLite alcanza para un equipo. Si hay muchas personas usándolo al mismo tiempo, convendría pasar a PostgreSQL.
 
 ## Agregar áreas, personas o tipos
+
+**Desde la pantalla (lo normal):** escribe el nombre en la casilla y elige *Agregar*, o entra a **Más → Tipos, áreas y personas**.
+
+- Lo ve todo el equipo de inmediato, y la IA lo asigna cuando el mensaje menciona ese nombre completo. Con las correcciones del equipo aprende también otras formas de decirlo.
+- Al agregar un **tipo** se pregunta quién lo atiende, para enviarlo a su bandeja.
+- Lo puede quitar quien lo agregó o un administrador, siempre que ningún reporte lo use.
+
+**En el código (listas de fábrica):** conviene cuando se quiere que la red reconozca desde el principio muchas formas de escribirlo.
 
 1. `sistema/catalogos.py`: agrega el valor.
 2. `sistema/sintetico.py`: agrega cómo lo escribe la gente (`FORMAS_AREA`, `FORMAS_PERSONA` o plantillas en `PLANTILLAS`).

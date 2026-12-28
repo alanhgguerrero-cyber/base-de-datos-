@@ -46,7 +46,7 @@ python -m uvicorn main:app --port 8000
   - arrastrar un Excel descargado para continuar con esa hoja.
 - **Piloto automático:** respaldos diarios, informe diario y reentrenamiento con control de calidad.
 - **Apariencia:** temas claro y oscuro, y animaciones que respetan la opción de «reducir movimiento».
-- **Pruebas y despliegue:** 62 pruebas automáticas (`cd app && python -m pytest -q`); listo para Render (`render.yaml`) o Docker.
+- **Pruebas y despliegue:** 70 pruebas automáticas (`cd app && python -m pytest -q`); listo para Render (`render.yaml`) o Docker.
 
 ## Página de demostración (GitHub Pages)
 

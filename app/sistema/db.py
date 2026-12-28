@@ -38,6 +38,9 @@ CREATE TABLE IF NOT EXISTS proyectos(
   id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, dueno_id INTEGER, creado TEXT);
 CREATE TABLE IF NOT EXISTS proyecto_hojas(
   proyecto_id INTEGER NOT NULL, hoja_id INTEGER NOT NULL, PRIMARY KEY(proyecto_id, hoja_id));
+CREATE TABLE IF NOT EXISTS catalogo(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, campo TEXT NOT NULL, valor TEXT NOT NULL, bandeja TEXT,
+  creado_por TEXT, creador_id INTEGER, creado TEXT, UNIQUE(campo, valor));
 CREATE INDEX IF NOT EXISTS ix_act ON reportes(actualizado);
 """
 
@@ -81,6 +84,22 @@ class DB:
             self.cx.execute("UPDATE reportes SET tabla_id=? WHERE tabla_id IS NULL AND substr(fecha,1,10)=?", (tid, dia))
         self.cx.execute("CREATE INDEX IF NOT EXISTS ix_tabla ON reportes(tabla_id)")
         self.cx.commit()
+
+    # ---------- opciones que agregó el equipo (tipos, áreas y personas) ----------
+    def catalogo(self) -> list[dict]:
+        return [dict(f) for f in self._q("SELECT * FROM catalogo ORDER BY id").fetchall()]
+
+    def agregar_opcion(self, campo, valor, bandeja, por, por_id):
+        self._q("INSERT OR IGNORE INTO catalogo(campo,valor,bandeja,creado_por,creador_id,creado) VALUES(?,?,?,?,?,?)",
+                (campo, valor, bandeja, por, por_id, ahora()))
+
+    def quitar_opcion(self, oid, campo, valor):
+        """`campo` siempre viene de CAMPOS_IA. La red tampoco debe volver a aprender lo que se quitó."""
+        self._q("DELETE FROM catalogo WHERE id=?", (oid,))
+        self._q(f"DELETE FROM correcciones WHERE {campo}=?", (valor,))
+
+    def usos(self, campo, valor) -> int:
+        return self._q(f"SELECT COUNT(*) n FROM reportes WHERE {campo}=?", (valor,)).fetchone()["n"]
 
     # ---------- hojas (tabla "tablas"): de una cuenta (dueno_id) o compartidas del área (dueno_id NULL) ----------
     def tablas(self) -> list[dict]:

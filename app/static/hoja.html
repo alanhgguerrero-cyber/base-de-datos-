@@ -6,6 +6,7 @@
 <title>Reportes IA · Hoja</title>
 <script src="/static/tema.js"></script>
 <link rel="stylesheet" href="/static/estilo.css">
+<link rel="stylesheet" href="/static/autollenar.css">
 </head>
 <body>
 <div id="app">
@@ -86,10 +87,10 @@
 <dialog id="dNuevo">
   <form method="dialog" id="fNuevo">
     <h2>Nuevo reporte</h2>
-    <p class="sub">Escríbelo como te lo dijeron. El sistema detecta qué es, dónde y quién lo reportó.</p>
+    <p class="sub">Escríbelo como te lo dijeron. La IA llena los datos de abajo; puedes cambiarlos escribiendo las primeras letras.</p>
     <label>¿Qué pasó?<textarea id="nTexto" required rows="4" placeholder="Ej.: Dice Ana que se acabó el garrafón en la entrada"></textarea></label>
     <div class="dos"><label>¿Cómo llegó?<select id="nCanal"></select></label><label>¿De quién? (opcional)<input id="nRem" placeholder="Teléfono, correo o puesto"></label></div>
-    <div id="nPrev" class="prev" aria-live="polite"></div>
+    <div id="nPrev" class="prev"></div>
     <div class="acciones"><button value="cancel" formnovalidate>Cancelar</button><button id="nOk" class="prim" value="ok">Guardar reporte</button></div>
   </form>
 </dialog>
@@ -156,6 +157,15 @@
   </form>
 </dialog>
 
+<dialog id="dListas" class="ancha">
+  <form method="dialog">
+    <h2>Tipos, áreas y personas</h2>
+    <p class="sub">Son las opciones que aparecen al escribir. Lo que agregues lo ve todo el equipo y la IA lo reconoce en los mensajes. El número dice cuántos reportes lo usan; solo se puede quitar lo que no se usa.</p>
+    <div class="listas" id="listasL"></div>
+    <div class="acciones"><button class="prim">Listo</button></div>
+  </form>
+</dialog>
+
 <dialog id="dColumnas">
   <form method="dialog">
     <h2>Elegir columnas</h2>
@@ -219,6 +229,7 @@
   </defs>
 </svg>
 <script src="/static/importar.js"></script>
+<script src="/static/autollenar.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

@@ -71,9 +71,9 @@ def _texto(v) -> str:
     return str(v).strip()
 
 
-def _catalogo(campo, valor):
+def _catalogo(campo, valor, listas=None):
     """Busca el valor en el catálogo sin importar mayúsculas ni acentos."""
-    opciones = CAMPOS_IA.get(campo) or (CANALES if campo == "canal" else automata.ESTADOS if campo == "estado" else [])
+    opciones = (listas or CAMPOS_IA).get(campo) or (CANALES if campo == "canal" else automata.ESTADOS if campo == "estado" else [])
     n = _norm(valor)
     return next((o for o in opciones if _norm(o) == n), "")
 
@@ -104,7 +104,7 @@ def _filas_a_dicts(tabla: list[list]) -> tuple[list[dict], list[str]]:
                         "llamada «Mensaje» (o «Mensaje original», «Reporte», «Descripción»).")
 
 
-def leer(nombre: str, datos: bytes) -> tuple[list[dict], dict]:
+def leer(nombre: str, datos: bytes, listas: dict | None = None) -> tuple[list[dict], dict]:
     if len(datos) > MAX_BYTES:
         raise ErrorImportar("El archivo pesa más de 10 MB.")
     ext = Path(nombre or "").suffix.lower()
@@ -122,7 +122,7 @@ def leer(nombre: str, datos: bytes) -> tuple[list[dict], dict]:
             try:
                 filas, cols = _filas_a_dicts(tabla)
                 info.update(hoja=ws.title, columnas=cols)
-                return [_limpiar(f) for f in filas], info
+                return [_limpiar(f, listas) for f in filas], info
             except ErrorImportar as e:
                 ultimo_error = e
         raise ultimo_error or ErrorImportar("El Excel está vacío.")
@@ -137,11 +137,11 @@ def leer(nombre: str, datos: bytes) -> tuple[list[dict], dict]:
             dialecto = csv.excel
         filas, cols = _filas_a_dicts(list(csv.reader(io.StringIO(texto), dialecto)))
         info.update(hoja="CSV", columnas=cols)
-        return [_limpiar(f) for f in filas], info
+        return [_limpiar(f, listas) for f in filas], info
     raise ErrorImportar("Solo puedo leer archivos de Excel (.xlsx) o CSV.")
 
 
-def _limpiar(f: dict) -> dict:
+def _limpiar(f: dict, listas: dict | None = None) -> dict:
     d = {"_fila": f["_fila"], "mensaje": _texto(f.get("mensaje"))}
     idv = _texto(f.get("id"))
     d["id"] = int(idv) if idv.isdigit() else None
@@ -157,7 +157,7 @@ def _limpiar(f: dict) -> dict:
         d["fecha"] = f"{dia_t} {hora_t}".strip()
     for k in ("canal", "tipo", "area", "persona", "prioridad", "estado"):
         if f.get(k) not in (None, ""):
-            d[k] = _catalogo(k, _texto(f[k])) or None
+            d[k] = _catalogo(k, _texto(f[k]), listas) or None
             if d[k] is None:
                 d.setdefault("_fuera", []).append(f"{NOMBRES[k]}: «{_texto(f[k])}»")
     if f.get("remitente") not in (None, ""):
@@ -178,7 +178,13 @@ def _existente(db, f):
 
 
 def _dia_dominante(filas) -> str:
-    dias = Counter(str(f.get("fecha", ""))[:10] for f in filas if re.match(r"\d{4}-\d{2}-\d{2}", str(f.get("fecha", ""))))
+    """El día con más filas, con cualquiera de las formas de escribir la fecha; si no hay, hoy."""
+    dias = Counter()
+    for f in filas:
+        try:
+            dias[leer_fecha(f["fecha"])[:10]] += 1
+        except (KeyError, ValueError):
+            pass
     return dias.most_common(1)[0][0] if dias else datetime.now().strftime("%Y-%m-%d")
 
 

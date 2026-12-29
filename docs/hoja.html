@@ -46,7 +46,7 @@
   <div class="filtros-mas">
     <select id="fTipo" aria-label="Tipo de reporte"></select>
     <select id="fArea" aria-label="Área"></select>
-    <select id="fBucket" aria-label="Bandeja"></select>
+    <select id="fResp" aria-label="Responsable"></select>
     <button class="bt" id="bSinFiltro" hidden><svg><use href="#i-x"/></svg><span>Quitar filtros</span></button>
     <button class="bt" id="bFicha" aria-pressed="true" title="Mostrar u ocultar los datos del reporte elegido"><svg><use href="#i-ficha"/></svg><span>Detalle</span></button>
   </div>
@@ -75,10 +75,8 @@
 </main>
 
 <footer>
-  <span class="pie-t" id="pieT">Hojas</span>
-  <nav class="lugares" id="tabs" aria-labelledby="pieT"></nav>
-  <div class="estado"><span id="eSel"></span><span id="eCuenta"></span>
-    <span class="letra" role="group" aria-label="Tamaño del texto"><button id="zMenos" title="Texto más chico" aria-label="Texto más chico">A−</button><button id="zMas" title="Texto más grande" aria-label="Texto más grande">A+</button></span></div>
+  <nav class="tabs" id="tabs" aria-label="Hojas"></nav>
+  <div class="estado"><span id="eSel"></span><span id="eCuenta"></span></div>
 </footer>
 </div>
 <input type="file" id="archivo" accept=".xlsx,.csv,.tsv,.txt" hidden>
@@ -194,6 +192,8 @@
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
     <symbol id="i-atras" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-letra" viewBox="0 0 24 24"><path d="M4 18l5-12 5 12M5.8 14h6.4M15 18l3-7 3 7M16.2 15.5h3.6"/></symbol>
+    <symbol id="i-compartir" viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.6"/><circle cx="17.5" cy="6" r="2.6"/><circle cx="17.5" cy="18" r="2.6"/><path d="M8.3 10.8l6.9-3.6M8.3 13.2l6.9 3.6"/></symbol>
     <symbol id="i-abrirmenu" viewBox="0 0 24 24"><path d="M6 9.5l6 6 6-6"/></symbol>
     <symbol id="i-subirmenu" viewBox="0 0 24 24"><path d="M6 14.5l6-6 6 6"/></symbol>
     <symbol id="i-bajar" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></symbol>

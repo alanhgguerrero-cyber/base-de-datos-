@@ -8,13 +8,19 @@ ventana del servidor (o en los registros de Render). Después, cada persona entr
 
 Variables de entorno opcionales:
   APP_TOKEN_ENTRADA         token que Make.com u otro sistema manda (encabezado X-Token) a /api/mensajes.
+                            Sin él, /api/mensajes solo acepta a quien ya entró con su cuenta.
   WHATSAPP_VERIFY_TOKEN     token de verificación del webhook de WhatsApp Business (Meta).
+  WHATSAPP_APP_SECRET       clave secreta de la app de Meta: comprueba que los mensajes de verdad vienen de WhatsApp.
+                            Es obligatoria para recibirlos (WHATSAPP_SIN_FIRMA=1 la omite, solo para pruebas).
   APP_SECRETO               clave para firmar sesiones (si no, se crea datos/secreto.key).
   APP_CODIGO_INICIAL        código para la configuración inicial (si no, se genera uno al azar).
   SEMBRAR=0                 no llenar la tabla con reportes sintéticos la primera vez.
   PILOTO=0                  no encender el piloto automático.
   Inicio institucional:     ver sistema/cuentas.py (MS_CLIENT_ID, GOOGLE_CLIENT_ID, …).
 """
+import hashlib
+import hmac
+import json
 import os
 import random
 import re
@@ -29,13 +35,15 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel as _BaseModel, model_validator
+from starlette.concurrency import run_in_threadpool
 
 from sistema import analitica, automata, catalogos, cuentas as cu, importar
-from sistema.db import DIAS
+from sistema.asignacion import REVISAR, ErrorEquipo
+from sistema.db import DIAS, limpiar
 from sistema.exportar import EXPORTADORES, FORMATOS
 from sistema.piloto import INFORMES, Piloto
-from sistema.servicio import ErrorValidacion, Servicio
+from sistema.servicio import ErrorValidacion, Ocupado, Servicio
 
 AQUI = Path(__file__).parent
 app = FastAPI(title="Reportes IA", docs_url="/api/docs")
@@ -45,11 +53,30 @@ cuentas = cu.Cuentas(svc.db)
 
 TOKEN_ENTRADA = os.getenv("APP_TOKEN_ENTRADA")
 TOKEN_WA = os.getenv("WHATSAPP_VERIFY_TOKEN")
+SECRETO_WA = os.getenv("WHATSAPP_APP_SECRET")
+WA_SIN_FIRMA = os.getenv("WHATSAPP_SIN_FIRMA") == "1"
 
 PUBLICAS = ("/static/", "/entrar", "/auth/", "/api/webhook/", "/api/mensajes", "/api/sesion",
             "/api/inicial", "/api/salud", "/favicon.ico")
 SOLO_ADMIN = (("DELETE", "/api/reportes/"), ("POST", "/api/simulador"), ("POST", "/api/modelo/reentrenar"),
               ("*", "/api/usuarios"))
+ABRIR_REPORTE = re.compile(r"/api/reportes/\d+")
+
+
+def _limpio(v):
+    """Quita caracteres invisibles o rotos de todo lo que llega, para que nunca se guarden."""
+    if isinstance(v, str):
+        return limpiar(v)
+    if isinstance(v, dict):
+        return {_limpio(k): _limpio(x) for k, x in v.items()}
+    return [_limpio(x) for x in v] if isinstance(v, list) else v
+
+
+class BaseModel(_BaseModel):
+    @model_validator(mode="before")
+    @classmethod
+    def _sin_basura(cls, v):
+        return _limpio(v)
 
 
 # ---------- sesión ----------
@@ -64,8 +91,11 @@ async def sesion(request: Request, call_next):
                 return JSONResponse({"error": "Tu sesión terminó. Vuelve a entrar."}, 401)
             return RedirectResponse("/entrar", 303)
         for metodo, prefijo in SOLO_ADMIN:
-            if ruta.startswith(prefijo) and metodo in ("*", request.method) and u["rol"] != "admin":
+            if ruta.startswith(prefijo) and metodo in ("*", request.method) and u["rol"] != "admin" and "/compartir/" not in ruta:
                 return JSONResponse({"error": "Solo un administrador puede hacer esto."}, 403)
+        # abrir una página o hacer algo es señal de que la persona está; que la pantalla se refresque sola, no
+        if request.method != "GET" or ruta in ("/", "/hoja") or ABRIR_REPORTE.fullmatch(ruta):
+            svc.equipo.visto(u)
     respuesta = await call_next(request)
     if ruta.startswith(("/api/", "/entrar", "/hoja")) or ruta == "/":
         respuesta.headers["Cache-Control"] = "no-store"
@@ -87,7 +117,17 @@ def poner_cookie(resp: Response, request: Request, u: dict, recordar=False):
 
 @app.exception_handler(ErrorValidacion)
 async def _e1(_, e):
+    return JSONResponse({"error": str(e)}, 409 if isinstance(e, Ocupado) else 400)
+
+
+@app.exception_handler(ErrorEquipo)
+async def _e5(_, e):
     return JSONResponse({"error": str(e)}, 400)
+
+
+@app.exception_handler(OverflowError)
+async def _e6(_, e):                                  # un número de reporte absurdo: no existe
+    return JSONResponse({"error": "Ese número no existe."}, 404)
 
 
 @app.exception_handler(cu.ErrorCuenta)
@@ -133,6 +173,7 @@ class Mensaje(BaseModel):
     remitente: str = ""
     elegidos: dict | None = None
     tabla_id: int | None = None
+    externo_id: str = ""            # número del mensaje en el sistema de origen: si se repite, no se duplica
 
 
 class Lote(BaseModel):
@@ -154,6 +195,26 @@ class CambioTabla(BaseModel):
 class Edicion(BaseModel):
     campo: str
     valor: str
+    antes: str | None = None        # lo que se veía al editar: si alguien más lo cambió, se avisa
+
+
+class Reparto(BaseModel):
+    usuario_id: int | None = None
+    nota: str = ""
+
+
+class Compartir(BaseModel):
+    usuarios: list[int]
+    nota: str = ""
+    puede_editar: bool = False
+
+
+class CambioEquipo(BaseModel):
+    atiende: list[str] | None = None
+    turno: str | None = None
+    dias: str | None = None
+    recibe: bool | None = None
+    ausente: bool | None = None
 
 
 class Sim(BaseModel):
@@ -282,7 +343,10 @@ def crear_usuario(n: NuevoUsuario):
 def cambiar_usuario(uid: int, c: CambioUsuario, request: Request):
     if uid == yo(request)["id"] and (c.activo is False or (c.rol and c.rol != "admin")):
         raise cu.ErrorCuenta("No puedes quitarte a ti mismo el acceso de administrador.")
-    return cuentas.actualizar(uid, **c.model_dump(exclude_none=True))
+    r = cuentas.actualizar(uid, **c.model_dump(exclude_none=True))
+    if c.activo is False:
+        svc.equilibrar()                                # lo que tenía pasa a otras personas
+    return r
 
 
 @app.post("/api/usuarios/{uid}/clave")
@@ -346,16 +410,26 @@ def opciones() -> dict:
 def config(request: Request):
     return {**opciones(),
             "prioridades": catalogos.PRIORIDADES, "canales": catalogos.CANALES,
-            "estados": automata.ESTADOS, "buckets": catalogos.BUCKETS,
+            "estados": automata.ESTADOS, "buckets": catalogos.BUCKETS, "revisar": REVISAR,
             "transiciones": {e: automata.siguientes(e) for e in automata.ESTADOS},
             "eventos": automata.EVENTO_NOMBRE, "umbral": catalogos.UMBRAL_CONFIANZA,
             "objetivos": catalogos.TIEMPO_OBJETIVO_MIN, "yo": cu.publico(yo(request)),
             "proveedores": [v["nombre"] for v in cu.proveedores().values()]}
 
 
+def con_nombres(filas: list[dict]) -> list[dict]:
+    """Agrega el nombre de quien tiene asignado cada reporte."""
+    n = {u["id"]: u["nombre"] for u in cuentas.listar()}
+    return [{**f, "asignado": n.get(f["asignado_id"], "")} for f in filas]
+
+
+def del_equipo(u: dict) -> dict:
+    return {"equipo": svc.equipo.lista(), "compartidos": svc.db.compartidos_para(u["id"])}
+
+
 @app.get("/api/reportes")
-def reportes():
-    return {"version": svc.db.version(), "filas": svc.db.listar(),
+def reportes(request: Request):
+    return {"version": svc.db.version(), "filas": con_nombres(svc.db.listar()), **del_equipo(yo(request)),
             "simulador": {"activo": svc.sim_activo, "intervalo": svc.sim_intervalo},
             "entrenando": svc.entrenando, "opciones": opciones()}
 
@@ -396,10 +470,12 @@ def version():
 
 @app.post("/api/mensajes")
 def nuevo_mensaje(m: Mensaje, request: Request):
-    """Entrada para Make.com u otros sistemas. Si APP_TOKEN_ENTRADA está definido, exige X-Token."""
+    """Entrada para Make.com u otros sistemas: con el encabezado X-Token, o desde una cuenta si no hay token definido."""
     if TOKEN_ENTRADA and not secrets.compare_digest(request.headers.get("x-token", ""), TOKEN_ENTRADA):
         raise HTTPException(401, "Token inválido")
-    return svc.ingresar(m.texto, m.canal, m.remitente)
+    if not TOKEN_ENTRADA and not yo(request):
+        raise HTTPException(403, "Falta definir APP_TOKEN_ENTRADA en el servidor para recibir mensajes de otros sistemas.")
+    return svc.ingresar(m.texto, m.canal, m.remitente, externo_id=m.externo_id)
 
 
 # ---------- permisos: todos ven todo; cada hoja la edita su dueño (y los administradores) ----------
@@ -428,10 +504,28 @@ def exigir_hoja(u: dict, h: dict | None):
         raise SinPermiso(f"La hoja «{h['nombre']}» es de {dueno_nombre(h)}; solo esa persona (o un administrador) la puede cambiar.")
 
 
+def puede_editar(u: dict, r: dict) -> bool:
+    """Quien puede cambiar la hoja, quien lo tiene asignado y con quien se compartió «para trabajarlo juntos»."""
+    return hoja_editable(u, svc.db.tabla(r["tabla_id"])) or r["asignado_id"] == u["id"] or any(
+        c["usuario_id"] == u["id"] and c["puede_editar"] for c in svc.db.compartido_con(r["id"]))
+
+
 def exigir_reporte(u: dict, rid: int):
     r = svc.db.obtener(rid)
-    if r:
+    if r and not puede_editar(u, r):
         exigir_hoja(u, svc.db.tabla(r["tabla_id"]))
+
+
+def exigir_edicion(u: dict, rid: int, campo: str, valor):
+    """Asignar lo puede hacer cualquiera (queda en el historial); lo demás, quien puede editar el reporte."""
+    if campo == "asignado_id":
+        return
+    exigir_reporte(u, rid)
+    if campo == "tabla_id":                                # moverlo de hoja pide permiso en las dos
+        r = svc.db.obtener(rid)
+        exigir_hoja(u, svc.db.tabla(r["tabla_id"]) if r else None)
+        if str(valor).isdigit():
+            exigir_hoja(u, svc.db.tabla(int(valor)))
 
 
 def hoja_destino(u: dict, tabla_id: int | None) -> int:
@@ -459,18 +553,16 @@ def lote(d: Lote, request: Request):
     errores, cambios, nuevos = [], [], []
     for i, c in enumerate(d.cambios):
         try:
-            exigir_reporte(u, int(c.get("id", 0)))
-            if c.get("campo") == "tabla_id" and str(c.get("valor", "")).isdigit():
-                exigir_hoja(u, svc.db.tabla(int(c["valor"])))
+            exigir_edicion(u, int(c.get("id", 0)), c.get("campo"), c.get("valor", ""))
             cambios.append(c)
-        except (SinPermiso, ValueError) as e:
+        except (SinPermiso, ValueError, TypeError, OverflowError) as e:
             errores.append({"i": i, "id": c.get("id"), "campo": c.get("campo"), "error": str(e)})
     for i, n in enumerate(d.nuevos):
         try:
             nuevos.append({**n, "tabla_id": hoja_destino(u, n.get("tabla_id") or d.tabla_id)})
         except (SinPermiso, ErrorValidacion) as e:
             errores.append({"i": i, "nuevo": True, "error": str(e)})
-    res = svc.lote(cambios, nuevos, u["nombre"], d.tabla_id)
+    res = svc.lote(cambios, nuevos, u["nombre"], d.tabla_id, u["id"])
     res["errores"] = errores + res["errores"]
     return res
 
@@ -611,7 +703,7 @@ async def importar_archivo(request: Request, nombre: str = "archivo.xlsx", modo:
     def puede(rid):
         r = svc.db.obtener(rid)
         h = svc.db.tabla(r["tabla_id"]) if r else None
-        return hoja_editable(u, h), dueno_nombre(h)
+        return not r or puede_editar(u, r), dueno_nombre(h)
     return importar.aplicar(svc, filas, modo, u["nombre"], tabla_id, nombre_tabla, dueno_id=u["id"], puede=puede)
 
 
@@ -624,10 +716,78 @@ def clasificar(m: Mensaje):
 @app.patch("/api/reportes/{rid}")
 def editar(rid: int, e: Edicion, request: Request):
     u = yo(request)
-    exigir_reporte(u, rid)
-    if e.campo == "tabla_id" and str(e.valor).isdigit():
-        exigir_hoja(u, svc.db.tabla(int(e.valor)))
-    return svc.editar(rid, e.campo, e.valor, u["nombre"])
+    exigir_edicion(u, rid, e.campo, e.valor)
+    return svc.editar(rid, e.campo, e.valor, u["nombre"], u["id"], e.antes)
+
+
+# ---------- quién atiende cada reporte ----------
+@app.get("/api/equipo")
+def equipo():
+    """Las cuentas que reciben reportes: qué atienden, si están en turno y cuánto tienen pendiente."""
+    return svc.equipo.lista()
+
+
+@app.patch("/api/equipo/{uid}")
+def cambiar_equipo(uid: int, c: CambioEquipo, request: Request):
+    """Qué atiende cada quien y su turno lo define un administrador; cada persona puede decir si vino hoy."""
+    u, d = yo(request), c.model_dump(exclude_none=True)
+    if u["rol"] != "admin" and (uid != u["id"] or set(d) - {"ausente"}):
+        raise SinPermiso("Solo un administrador puede cambiar qué atiende cada persona.")
+    if not cuentas.por_id(uid):
+        raise HTTPException(404, "Esa persona no existe.")
+    svc.equipo.configurar(uid, svc.opciones()["tipo"], **d)
+    movidos = svc.equilibrar()
+    return {"equipo": svc.equipo.lista(), "movidos": movidos}
+
+
+@app.post("/api/reportes/repartir")
+def repartir_ahora():
+    """Asigna lo que esté sin responsable, sin esperar al piloto."""
+    return svc.equilibrar()
+
+
+@app.post("/api/reportes/{rid}/asignar")
+def asignar(rid: int, a: Reparto, request: Request):
+    return svc.asignar(rid, a.usuario_id, yo(request)["nombre"], a.nota)
+
+
+@app.post("/api/reportes/{rid}/tomar")
+def tomar(rid: int, request: Request):
+    u = yo(request)
+    return svc.tomar(rid, u["nombre"], u["id"])
+
+
+# ---------- compartir un reporte con otras cuentas ----------
+@app.post("/api/reportes/{rid}/compartir")
+def compartir(rid: int, c: Compartir, request: Request):
+    u, r = yo(request), svc.db.obtener(rid)
+    if not r:
+        raise HTTPException(404, "Ese reporte no existe.")
+    if c.puede_editar and not puede_editar(u, r):
+        raise SinPermiso("Puedes compartirlo para que lo vean, pero no para que lo cambien: no es tuyo.")
+    con = [p for p in (cuentas.por_id(x) for x in dict.fromkeys(c.usuarios)) if p and p["activo"] and p["id"] != u["id"]]
+    if not con:
+        raise ErrorValidacion("Elige con quién compartirlo.")
+    nota = c.nota.strip()[:300]
+    for p in con:
+        svc.db.compartir(rid, p["id"], u["id"], u["nombre"], nota, c.puede_editar)
+    svc.db.registrar_cambio(rid, r["estado"], r["estado"], "compartir", u["nombre"], "Con " + ", ".join(p["nombre"] for p in con) + (f": {nota}" if nota else ""))
+    return compartido_publico(rid)
+
+
+@app.delete("/api/reportes/{rid}/compartir/{uid}")
+def dejar_de_compartir(rid: int, uid: int, request: Request):
+    u, r = yo(request), svc.db.obtener(rid)
+    c = next((x for x in svc.db.compartido_con(rid) if x["usuario_id"] == uid), None)
+    if c and u["id"] not in (uid, c["por_id"]) and not (r and puede_editar(u, r)):
+        raise SinPermiso("Solo quien lo compartió puede quitarlo.")
+    svc.db.dejar_de_compartir(rid, uid)
+    return compartido_publico(rid)
+
+
+def compartido_publico(rid: int) -> list[dict]:
+    n = {u["id"]: u["nombre"] for u in cuentas.listar()}
+    return [{**c, "nombre": n.get(c["usuario_id"], "")} for c in svc.db.compartido_con(rid)]
 
 
 @app.post("/api/reportes/{rid}/confirmar")
@@ -650,12 +810,16 @@ def detalle(rid: int, request: Request):
     if not r:
         raise HTTPException(404, "Ese reporte no existe.")
     h = svc.db.historial(rid)
-    r = analitica.enriquecer([r], [{**x, "reporte_id": rid} for x in h])[0]
+    r = con_nombres(analitica.enriquecer([r], [{**x, "reporte_id": rid} for x in h]))[0]
+    svc.db.marcar_visto(rid, u["id"])
+    r["compartido"] = compartido_publico(rid)
+    raiz = r["parecido_a"] or rid
+    r["parecidos"] = [{k: x[k] for k in ("id", "mensaje", "estado", "fecha")} for x in svc.db.parecidos(raiz) if x["id"] != rid]
     r["historial"] = h
     r["ia"] = svc.clasificar(r["mensaje"])["detalle"]
     hoja = svc.db.tabla(r["tabla_id"])
     r["hoja"] = hoja_publica(hoja, u) if hoja else None
-    r["editable"] = hoja_editable(u, hoja)
+    r["editable"] = puede_editar(u, svc.db.obtener(rid))
     return r
 
 
@@ -721,7 +885,7 @@ def exportar(fmt: str, ids: str = "", periodo: str = "todo", desde: str = "", ha
     else:
         filas = analitica.filtrar_periodo(filas, periodo if not lista else "todo", d, h)
     nombres = {x["id"]: x["nombre"] for x in svc.db.tablas()}
-    filas = [{**f, "hoja": nombres.get(f.get("tabla_id"), "")} for f in filas]
+    filas = [{**f, "hoja": nombres.get(f.get("tabla_id"), "")} for f in con_nombres(filas)]
     titulo = (f"Proyecto «{pr['nombre']}» · {len(pr['hojas'])} hojas: " + ", ".join(nombres.get(i, "") for i in pr["hojas"])
               if pr else f"Hoja «{t['nombre']}»" if t else None)
     ctx = {"historial": svc.db.historial_todo(), "periodo": periodo, "metricas": svc.ia.metricas,
@@ -738,12 +902,12 @@ def tablero(request: Request):
     (los más viejos siguen en la hoja y en las descargas), con indicadores y resumen de hoy."""
     limite = analitica.rango_periodo("mes")[0]
     filas = [f for f in svc.db.listar() if f["estado"] not in analitica.CERRADOS or f["fecha"] >= limite]
-    filas = analitica.enriquecer(filas, svc.db.historial_todo())
+    filas = con_nombres(analitica.enriquecer(filas, svc.db.historial_todo()))
     hoy = analitica.filtrar_periodo(filas, "hoy")
     return {"version": svc.db.version(), "filas": filas, "kpi": analitica.indicadores(filas),
             "resumen_hoy": analitica.resumen_texto(hoy, "hoy"), "piloto": piloto.resumen(),
             "hoy": {"total": len(hoy), "por_tipo": dict(analitica.Counter(f["tipo"] for f in hoy).most_common())},
-            "opciones": opciones(),
+            "opciones": opciones(), **del_equipo(yo(request)),
             "hojas": {h["id"]: hoja_publica(h, yo(request)) for h in svc.db.tablas()},
             "proyectos": [proyecto_publico(x, yo(request)) for x in svc.db.proyectos()]}
 
@@ -793,22 +957,57 @@ def wa_verificar(request: Request):
     raise HTTPException(403, "Verificación fallida")
 
 
+WA_ADJUNTOS = {"image": ("foto", "una foto"), "audio": ("audio", "un audio"), "voice": ("audio", "un audio"), "video": ("video", "un video"),
+               "document": ("documento", "un documento"), "location": ("ubicación", "una ubicación"), "sticker": ("sticker", "un sticker"),
+               "contacts": ("contacto", "un contacto")}
+WA_SILENCIO = ("reaction", "system", "ephemeral")      # un 👍 a otro mensaje no es un reporte
+
+
+def _dic(x) -> dict:
+    return x if isinstance(x, dict) else {}
+
+
+def _lis(x) -> list:
+    return x if isinstance(x, list) else []
+
+
+def _wa_registrar(datos) -> int:
+    n = 0
+    for entry in _lis(_dic(datos).get("entry")):
+        for ch in _lis(_dic(entry).get("changes")):
+            v = _dic(_dic(ch).get("value"))
+            nombres = {c.get("wa_id"): str(_dic(c.get("profile")).get("name") or "") for c in map(_dic, _lis(v.get("contacts")))}
+            for m in map(_dic, _lis(v.get("messages"))):
+                tipo, de = str(m.get("type") or ""), str(m.get("from") or "")
+                if tipo in WA_SILENCIO:
+                    continue
+                cont, adjunto = _dic(m.get(tipo)), ""
+                texto = cont.get("body") if tipo == "text" else cont.get("caption") or _dic(cont.get("button_reply")).get("title") or cont.get("text")
+                if tipo != "text":
+                    adjunto, mando = WA_ADJUNTOS.get(tipo, ("archivo", "un mensaje que no se puede mostrar"))
+                    texto = texto or f"(Mandó {mando}. Ábrelo en WhatsApp para ver qué reporta.)"
+                try:
+                    r = svc.ingresar(str(texto or ""), "WhatsApp", f"{nombres.get(de, '')} +{de}".strip(), externo_id=str(m.get("id") or ""), adjunto=adjunto)
+                    n += not r.get("repetido")
+                except ErrorValidacion:                       # mensaje vacío
+                    pass
+    return n
+
+
 @app.post("/api/webhook/whatsapp")
 async def wa_mensaje(request: Request):
     if not TOKEN_WA:
         raise HTTPException(403, "Webhook de WhatsApp no configurado")
-    datos = await request.json()
-    n = 0
-    for entry in datos.get("entry", []):
-        for ch in entry.get("changes", []):
-            v = ch.get("value", {})
-            nombres = {c.get("wa_id"): c.get("profile", {}).get("name", "") for c in v.get("contacts", [])}
-            for m in v.get("messages", []):
-                if m.get("type") == "text":
-                    de = m.get("from", "")
-                    svc.ingresar(m["text"]["body"], "WhatsApp", f"{nombres.get(de, '')} +{de}".strip())
-                    n += 1
-    return {"registrados": n}
+    cuerpo = await request.body()
+    if not WA_SIN_FIRMA:
+        firma = "sha256=" + hmac.new((SECRETO_WA or "").encode(), cuerpo, hashlib.sha256).hexdigest()
+        if not SECRETO_WA or not secrets.compare_digest(request.headers.get("x-hub-signature-256", "").encode(), firma.encode()):
+            raise HTTPException(403, "Firma no válida" if SECRETO_WA else "Falta definir WHATSAPP_APP_SECRET en el servidor")
+    try:
+        datos = json.loads(cuerpo)
+    except ValueError:
+        datos = None
+    return {"registrados": await run_in_threadpool(_wa_registrar, datos)}       # siempre 200: si no, Meta lo reenvía sin parar
 
 
 # ---------- páginas ----------

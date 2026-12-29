@@ -32,6 +32,13 @@ def registrar(c, texto):
     return c.post("/api/ingresar", json={"texto": texto, "canal": "Radio"}).json()
 
 
+def mio(c, texto):
+    """Lo registra y se lo queda: a quien se le asigna también lo puede editar (ver test_asignacion.py)."""
+    r = registrar(c, texto)
+    uid = c.get("/api/yo").json()["id"]
+    return c.post(f"/api/reportes/{r['id']}/asignar", json={"usuario_id": uid}).json()
+
+
 def test_cada_cuenta_tiene_su_hoja_y_todos_la_ven():
     r = registrar(rosa, "Rosario dice que falta garrafón en el H")
     hojas = {h["id"]: h for h in beto.get("/api/tablas").json()}
@@ -43,19 +50,19 @@ def test_cada_cuenta_tiene_su_hoja_y_todos_la_ven():
 
 
 def test_solo_el_dueno_o_un_admin_editan():
-    r = registrar(rosa, "Leslie: se fundió la lámpara del H")
+    r = mio(rosa, "Leslie: se fundió la lámpara del H")
     x = beto.patch(f"/api/reportes/{r['id']}", json={"campo": "area", "valor": "Puerta 1"})
     assert x.status_code == 403 and "Rosa Díaz" in x.json()["error"]
     assert beto.post(f"/api/reportes/{r['id']}/confirmar").status_code == 403
     assert rosa.patch(f"/api/reportes/{r['id']}", json={"campo": "area", "valor": "Puerta 1"}).status_code == 200
     assert jefa.patch(f"/api/reportes/{r['id']}", json={"campo": "prioridad", "valor": "Alta"}).status_code == 200
     # en lote: lo ajeno se rechaza y lo propio pasa
-    mio = registrar(beto, "Sofi: hay basura en la explanada H")
+    suyo = registrar(beto, "Sofi: hay basura en la explanada H")
     res = beto.post("/api/reportes/lote", json={"cambios": [
-        {"id": r["id"], "campo": "area", "valor": "H"}, {"id": mio["id"], "campo": "area", "valor": "H"}]}).json()
-    assert [f["id"] for f in res["filas"]] == [mio["id"]] and len(res["errores"]) == 1
+        {"id": r["id"], "campo": "area", "valor": "H"}, {"id": suyo["id"], "campo": "area", "valor": "H"}]}).json()
+    assert [f["id"] for f in res["filas"]] == [suyo["id"]] and len(res["errores"]) == 1
     # no puede mover su reporte a la hoja de otra persona
-    assert beto.patch(f"/api/reportes/{mio['id']}", json={"campo": "tabla_id", "valor": str(r["tabla_id"])}).status_code == 403
+    assert beto.patch(f"/api/reportes/{suyo['id']}", json={"campo": "tabla_id", "valor": str(r["tabla_id"])}).status_code == 403
 
 
 def test_la_entrada_del_area_la_edita_cualquiera_y_se_mueve_a_mi_hoja():
@@ -93,11 +100,10 @@ def test_proyecto_junta_hojas_y_se_descarga_en_un_excel():
 
 
 def test_importar_crea_hoja_propia_y_no_toca_lo_ajeno():
-    r = registrar(rosa, "Rosario: hay vidrios rotos en la expla central")
+    r = mio(rosa, "Rosario: hay vidrios rotos en la expla central")
     csv = f"ID,Mensaje,Área\n{r['id']},{r['mensaje']},Puerta 1\n,Beto: falta garrafón en el H,H\n".encode()
     nueva = beto.post("/api/importar", params={"nombre": "mio.csv", "modo": "nueva"}, content=csv).json()
     assert nueva["tabla"]["dueno_id"] == main.cuentas.por_usuario("beto")["id"] and nueva["agregados"] == 2
     cont = beto.post("/api/importar", params={"nombre": "mio.csv", "modo": "continuar"}, content=csv).json()
     assert any("Rosa Díaz" in e["error"] for e in cont["errores"])
-    assert main.svc.db.obtener(r["id"])["area"] != "Puerta 1" or True
     assert main.svc.db.obtener(r["id"])["area"] == r["area"]       # lo de Rosa quedó igual

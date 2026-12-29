@@ -1,7 +1,7 @@
-"""Entorno de prueba completo: dos semanas de operación, pruebas de resistencia e informe.
+"""Entorno de prueba completo: dos semanas de operación con y sin faltas, pruebas de resistencia e informe.
 
-    python correr.py            todo (de 30 a 45 minutos; casi todo es la IA aprendiendo)
-    python correr.py --rapido   sin comparar el aprendizaje (unos 10 minutos)
+    python correr.py            todo (cerca de una hora; casi todo es la IA aprendiendo)
+    python correr.py --rapido   una sola corrida por escenario y sin comparar el aprendizaje (unos 20 minutos)
     python correr.py --ver      abre el sistema con las dos semanas ya cargadas, para recorrerlo
 
 Usa su propia base de datos en simulacion/resultados/. No toca los reportes reales.
@@ -13,10 +13,10 @@ import subprocess
 import sys
 import time
 import webbrowser
+from concurrent.futures import ThreadPoolExecutor
 
 import analisis
 import informe
-import mejoras
 import resistencia
 from comun import AQUI, SALIDA, TOKEN
 
@@ -56,35 +56,51 @@ def ver():
         s.apagar()
 
 
+def operaciones(rapido):
+    """Los tres escenarios (vienen todas, falta una, faltan dos), repetidos con distinta suerte para no confiarse de una sola corrida."""
+    ordenes = [["--sin-aprender", "--faltan", str(k), "--semilla", str(77 + i), "--carpeta", str(SALIDA / f"falta{k}{z}")]
+               for i, z in enumerate([""] if rapido else ["", "_b", "_c"]) for k in (0, 1, 2)]
+    ordenes.append(["--sin-aprender", "--faltan", "2", "--sin-avisos", "--carpeta", str(SALIDA / "sin_avisos")])
+    if not rapido:
+        ordenes.insert(0, ["--carpeta", str(SALIDA / "operacion")])          # la única que aprende: es la más larga
+
+    def una(x):
+        i, orden = x
+        bien = subprocess.run([sys.executable, "operacion.py", *orden, "--puerto", str(9501 + i)], cwd=AQUI, env=UN_HILO, stdout=subprocess.DEVNULL).returncode == 0
+        print("     ", "listo" if bien else "NO TERMINÓ", os.path.basename(orden[orden.index("--carpeta") + 1]), flush=True)
+        return bien
+    with ThreadPoolExecutor(max(1, min(4, (os.cpu_count() or 2) - 1))) as ex:
+        if not all(list(ex.map(una, enumerate(ordenes)))):
+            sys.exit("Una de las corridas no terminó.")
+
+
 def main():
     if "--ver" in sys.argv:
-        if not any((SALIDA / d / "operacion.json").exists() for d in ("operacion", "sin_aprender")):
+        if not any((SALIDA / d / "operacion.json").exists() for d in ("falta0", "operacion")):
             sys.exit("Primero hay que correr la prueba:  python correr.py --rapido")
         return ver()
     t0 = time.time()
     rapido = "--rapido" in sys.argv
     shutil.rmtree(SALIDA, ignore_errors=True)
     SALIDA.mkdir()
-    print("1/4  Dos semanas de operación…", flush=True)
-    orden = [sys.executable, "operacion.py", "--sin-aprender", "--puerto", "9502", "--carpeta", str(SALIDA / "sin_aprender")]
-    con = None if rapido else subprocess.Popen([sys.executable, "operacion.py", "--puerto", "9501", "--carpeta", str(SALIDA / "operacion")], cwd=AQUI)
-    subprocess.run(orden, cwd=AQUI, check=True)
-    if con and con.wait():
-        sys.exit("La operación con aprendizaje no terminó.")
+    print("1/4  Dos semanas de operación, con y sin faltas…", flush=True)
+    operaciones(rapido)
     print("2/4  Pruebas de resistencia…", flush=True)
     for k in resistencia.PRUEBAS:                       # una por una: algunas miden velocidad
         subprocess.run([sys.executable, "resistencia.py", k], cwd=AQUI, check=False, stdout=subprocess.DEVNULL)
         print("     ", k, flush=True)
     navegador()
+    print("3/4  Examen de la IA…", flush=True)
+    subprocess.run([sys.executable, "examen_nuevo.py"], cwd=AQUI, env=UN_HILO, check=False, stdout=subprocess.DEVNULL)
     if not rapido:
         for origen in ("limpias", "del_equipo"):
             ps = [subprocess.Popen([sys.executable, "justo.py", origen, m], cwd=AQUI, env=UN_HILO, stdout=subprocess.DEVNULL) for m in "01"]
             [p.wait() for p in ps]
-    print("3/4  ¿Qué pasaría si…?", flush=True)
-    d = analisis.leer("sin_aprender/operacion.json")
-    (SALIDA / "mejoras.json").write_text(json.dumps(mejoras.calcular(d["libreta"]), ensure_ascii=False, indent=1), encoding="utf-8")
+        subprocess.run([sys.executable, "justo.py", "parecidas"], cwd=AQUI, env=UN_HILO, check=False, stdout=subprocess.DEVNULL)
     print("4/4  Informe…", flush=True)
-    (SALIDA / "informe.html").write_text(informe.pagina(analisis.todo()), encoding="utf-8")
+    t = analisis.todo()
+    (SALIDA / "analisis.json").write_text(json.dumps(t, ensure_ascii=False, indent=1), encoding="utf-8")
+    (SALIDA / "informe.html").write_text(informe.pagina(t), encoding="utf-8")
     print(f"\nListo en {(time.time() - t0) / 60:.0f} minutos:  {SALIDA / 'informe.html'}")
 
 

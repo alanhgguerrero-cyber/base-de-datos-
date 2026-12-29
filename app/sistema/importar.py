@@ -50,10 +50,11 @@ SINONIMOS = {
     "estado": ["estado", "estatus", "status"],
     "revisar": ["revisar", "por revisar"],
     "bucket": ["bucket", "bandeja"],
+    "solucion": ["solucion", "que se hizo"],
 }
 NOMBRES = {"id": "ID", "fecha": "Fecha/hora", "dia": "Día", "hora": "Hora", "canal": "Canal", "remitente": "Remitente",
            "mensaje": "Mensaje", "tipo": "Tipo", "area": "Área", "persona": "Persona", "prioridad": "Prioridad",
-           "estado": "Estado", "revisar": "Revisar", "bucket": "Bandeja"}
+           "estado": "Estado", "revisar": "Revisar", "bucket": "Bandeja", "solucion": "Solución"}
 _INDICE = {_norm(s): k for k, ss in SINONIMOS.items() for s in ss}
 
 
@@ -68,7 +69,8 @@ def _texto(v) -> str:
         return v.strftime("%H:%M:%S")
     if isinstance(v, float) and v.is_integer():
         return str(int(v))
-    return str(v).strip()
+    v = str(v).strip()
+    return v[1:] if re.match(r"'\s*[=+\-@]", v) else v          # el apóstrofo que pone la descarga CSV
 
 
 def _catalogo(campo, valor, listas=None):
@@ -162,6 +164,8 @@ def _limpiar(f: dict, listas: dict | None = None) -> dict:
                 d.setdefault("_fuera", []).append(f"{NOMBRES[k]}: «{_texto(f[k])}»")
     if f.get("remitente") not in (None, ""):
         d["remitente"] = _texto(f["remitente"])
+    if f.get("solucion") not in (None, ""):
+        d["solucion"] = _texto(f["solucion"])
     if f.get("revisar") not in (None, ""):
         d["revisar"] = _texto(f["revisar"])
     if f.get("bucket") not in (None, ""):
@@ -220,7 +224,7 @@ def aplicar(svc, filas: list[dict], modo: str, usuario: str, tabla_id: int | Non
                 continue
             if r:
                 cambio = False
-                for k in ("tipo", "area", "persona", "prioridad", "canal", "remitente", "estado"):
+                for k in ("tipo", "area", "persona", "prioridad", "canal", "remitente", "solucion", "estado"):
                     if f.get(k) and f[k] != r[k]:
                         try:
                             svc.editar(r["id"], k, f[k], quien)

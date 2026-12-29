@@ -4,6 +4,7 @@ Cada prueba parte de la base que dejó operacion.py (dos semanas de reportes) y 
 resultados/resistencia.json.    Uso:  python resistencia.py [prueba …]
 """
 import json
+import os
 import random
 import shutil
 import sqlite3
@@ -14,16 +15,17 @@ import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import httpx
 
 import mensajes as M
-from comun import AQUI, SALIDA, TOKEN, Sistema, pct
+from comun import AQUI, SALIDA, TOKEN, Sistema, firmado, pct
 
 
 def base():
     """La operación de la que se parte (se busca al usarla: correr.py la crea primero)."""
-    return next(p for p in (SALIDA / "sin_aprender", SALIDA / "operacion") if (p / "operacion.json").exists())
+    return Path(os.environ["SIM_BASE"]) if os.getenv("SIM_BASE") else next(p for p in (SALIDA / "falta0", SALIDA / "operacion") if (p / "operacion.json").exists())
 
 
 COORD = {"usuario": "coord", "clave": "clave-de-prueba-9"}
@@ -176,7 +178,7 @@ def repetidos():
     with s.cliente() as c:
         a = s.sql("SELECT COUNT(*) n FROM reportes")[0]["n"]
         for _ in range(3):
-            c.post(WA, json=wa("se fue la luz en la entrada", "MISMO"))
+            c.post(WA, **firmado(wa("se fue la luz en la entrada", "MISMO")))
         b = s.sql("SELECT COUNT(*) n FROM reportes")[0]["n"]
         sin_firma = c.post(WA, json=wa("mensaje falso de un desconocido", "X")).status_code
     s.apagar()
@@ -210,8 +212,9 @@ def simultaneos():
     for i in range(10):                                     # una persona abre el mensaje, otra lo cambia, la primera guarda lo suyo
         a, b = us
         a.patch(f"/api/reportes/{rid}", json={"campo": "mensaje", "valor": f"dato importante {i}"})
-        pisados += b.patch(f"/api/reportes/{rid}", json={"campo": "mensaje", "valor": "texto viejo"}).status_code == 200
+        pisados += b.patch(f"/api/reportes/{rid}", json={"campo": "mensaje", "valor": "texto viejo", "antes": "lo que veía en su pantalla"}).status_code == 200
     propio = us[0].post("/api/ingresar", json={"texto": "hay basura en la entrada", "canal": "Radio"}).json()["id"]
+    c.post(f"/api/reportes/{propio}/asignar", json={"usuario_id": us[0].get("/api/yo").json()["id"]})       # a quien se le asigna sí puede: que no sea la otra
     ajeno = us[1].patch(f"/api/reportes/{propio}", json={"campo": "estado", "valor": "Atendido"}).status_code
     dos = c.post("/api/mensajes", headers={"X-Token": TOKEN}, json={"texto": "asdf qwer", "canal": "Correo"}).json()
     x = us[0].patch(f"/api/reportes/{dos['id']}", json={"campo": "tipo", "valor": "Limpieza"}).json()
@@ -235,7 +238,8 @@ def raros():
             res[k] = q.status_code
         for k, v in {"WhatsApp vacío": "", "WhatsApp con otra forma": '{"entry":[{"changes":[{"value":{"messages":[{"type":"text"}]}}]}]}',
                      "WhatsApp con mensaje en blanco": json.dumps(wa("  ", 1)), "WhatsApp: lista en vez de objeto": "[]"}.items():
-            res[k] = c.post(WA, content=v, headers={"Connection": "close"}).status_code
+            f = firmado(v)
+            res[k] = c.post(WA, content=f["content"], headers={**f["headers"], "Connection": "close"}).status_code
         adm = entrar(s)
         adm.headers["Connection"] = "close"
         for k, (met, ruta, cuerpo) in {"fecha imposible": ("PATCH", "/api/reportes/1", {"campo": "fecha", "valor": "31/02/2026"}),
@@ -303,6 +307,35 @@ print(*n)"""
     return {"lecturas": n, "otra_cuenta": otra, "vacias": nadie}
 
 
+def reparto():
+    """90 mensajes a la vez con el equipo completo: ¿queda parejo? Y si alguien falta: ¿se le queda algo?"""
+    s = preparar("reparto", 9521)
+    s.arrancar()
+    c = entrar(s)
+    c.get("/sim/reloj?t=2026-12-14T12:30:00")
+    c.post("/api/sesion", json=COORD)
+    for f in s.sql("SELECT id FROM reportes WHERE estado NOT IN ('Atendido','Cancelado')"):
+        c.patch(f"/api/reportes/{f['id']}", json={"campo": "estado", "valor": "Cancelado"})
+    r = random.Random(12)
+    frases = [m["texto"] for m in (M.uno(r) for _ in range(400)) if m["tipo"] != "Otro" and m["prioridad"] == "Media"][:90]
+
+    def enviar(x):
+        with s.cliente() as k:
+            k.post("/api/mensajes", headers={"X-Token": TOKEN}, json={"texto": f"{x[1]} #{x[0]}", "canal": "Correo"})
+    with ThreadPoolExecutor(12) as ex:
+        list(ex.map(enviar, enumerate(frases)))
+    carga = lambda: {p["nombre"]: p["abiertos"] for p in c.get("/api/equipo").json()}                       # noqa: E731
+    sin = lambda: s.sql("SELECT COUNT(*) n FROM reportes WHERE asignado_id IS NULL AND estado NOT IN ('Atendido','Cancelado')")[0]["n"]      # noqa: E731
+    antes, huerfanos = carga(), sin()
+    p = next(p for p in c.get("/api/equipo").json() if p["nombre"] == "Mant2")
+    t = time.perf_counter()
+    m = c.patch(f"/api/equipo/{p['id']}", json={"ausente": True}).json()["movidos"]
+    ms = round((time.perf_counter() - t) * 1000)
+    out = {"mensajes": len(frases), "sin_responsable": huerfanos, "carga": antes, "al_faltar_mant2": {"movidos": m["de_ausentes"], "se_le_quedaron": carga()["Mant2"], "sin_responsable": sin(), "ms": ms}}
+    s.apagar()
+    return out
+
+
 def mezcla():
     """Varias personas usando el sistema en el mismo instante: ¿cada quien recibe lo suyo?"""
     s = preparar("mezcla", 9519)
@@ -362,7 +395,7 @@ def futuro():
             for f in base:
                 rid += 1
                 d = timedelta(days=paso)
-                g = {**f, "id": rid, "fecha": str(datetime.fromisoformat(f["fecha"]) - d), "estado": "Atendido", "revisar": 0}
+                g = {**f, "id": rid, "fecha": str(datetime.fromisoformat(f["fecha"]) - d), "estado": "Atendido", "revisar": 0, **({"externo_id": None} if "externo_id" in f else {})}
                 filas.append(tuple(g.values()))
                 hs += [(rid, str(datetime.fromisoformat(h["fecha"]) - d), h["origen"], h["destino"], h["evento"], h["usuario"]) for h in hist.get(f["id"], [])]
             paso += 14
@@ -391,7 +424,22 @@ def futuro():
     return out
 
 
-PRUEBAS = {f.__name__: f for f in (avalancha, medianoche, corte, repetidos, simultaneos, mezcla, sesiones, raros, veneno, futuro)}
+def coherencia():
+    """Una urgencia de ayer sigue abierta y hoy ya hubo movimiento: ¿el resumen de «hoy» dice que no queda ninguna?"""
+    s = preparar("coherencia", 9522)
+    s.arrancar()
+    c = entrar(s)
+    for t, texto in (("2026-12-14T17:00:00", "urge, hay humo en el H"), ("2026-12-15T09:00:00", "falta un garrafón en puerta 1")):
+        c.get(f"/sim/reloj?t={t}")
+        c.post("/api/sesion", json=COORD)
+        c.post("/api/mensajes", headers={"X-Token": TOKEN}, json={"texto": texto, "canal": "Correo"})
+    frases = c.get("/api/tablero").json()["resumen_hoy"]
+    abiertos = s.sql("SELECT COUNT(*) n FROM reportes WHERE prioridad='Alta' AND estado NOT IN ('Atendido','Cancelado')")[0]["n"]
+    s.apagar()
+    return {"urgentes_abiertos": abiertos, "niega_urgentes_de_ayer": abiertos > 0 and any("No quedan reportes urgentes sin" in x for x in frases), "dice": [x for x in frases if "urgente" in x]}
+
+
+PRUEBAS = {f.__name__: f for f in (reparto, coherencia, avalancha, medianoche, corte, repetidos, simultaneos, mezcla, sesiones, raros, veneno, futuro)}
 
 if __name__ == "__main__":
     destino = SALIDA / "resistencia.json"

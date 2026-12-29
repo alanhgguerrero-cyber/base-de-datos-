@@ -184,25 +184,27 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 .fc-vacia{display:grid;justify-items:center;gap:10px;text-align:center;color:var(--mut);padding:48px 10px}
 
 /* ===== abajo: en qué hoja estoy ===== */
-footer{display:flex;align-items:center;gap:10px;background:var(--fondo);border-top:1px solid var(--linea);padding:6px 14px}
-.pie-t{font-size:13.5px;font-weight:600;color:var(--mut)}
-.lugares{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;flex:1;padding:2px}
-.lugares button{flex:none;display:flex;align-items:center;gap:9px;min-height:46px;border:1px solid transparent;border-radius:11px;background:none;padding:3px 13px 3px 10px;cursor:pointer;text-align:left;color:var(--mut2)}
-.lugares button>svg{color:var(--mut)}
-.lugares button span{display:grid;line-height:1.25}
-.lugares b{font-size:14.5px;font-weight:650;max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.lugares small{font-size:12.5px;color:var(--mut)}
-.lugares button:hover{background:var(--sup);border-color:var(--linea2)}
-.lugares button.on{background:var(--sup);border-color:var(--pri);color:var(--pri-t);box-shadow:0 1px 4px rgba(12,26,31,.1)}
-.lugares button.on>svg{color:var(--pri-t)}
-.lugares .sube{width:14px;height:14px}
-.lugares .crear{color:var(--pri-t)}.lugares .crear>svg{color:var(--pri-t)}
+footer{display:flex;align-items:stretch;gap:16px;height:42px;background:var(--cab);border-top:1px solid var(--linea2);padding:0 14px 0 8px}
+.tabs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;flex:1;margin-top:-1px}
+.tab{flex:none;display:flex;align-items:center;gap:7px;border:0;border-top:3px solid transparent;background:none;padding:0 14px 3px;font-size:14px;font-weight:600;color:var(--mut2);cursor:pointer;white-space:nowrap}
+.tab span{max-width:180px;overflow:hidden;text-overflow:ellipsis}
+.tab em{font-style:normal;font-weight:400;font-size:13px;color:var(--mut);font-variant-numeric:tabular-nums}
+.tab:hover{background:color-mix(in srgb,var(--sup) 65%,transparent);color:var(--tinta)}
+.tab[aria-current]{background:var(--sup);border-top-color:var(--pri);color:var(--pri-t);box-shadow:1px 0 0 var(--linea2),-1px 0 0 var(--linea2)}
+.tab.otras{font-weight:500;gap:4px}.tab .sube{width:14px;height:14px}
+.tab.crear{padding:0 12px 3px}.tab.crear svg{width:18px;height:18px}
 .estado{display:flex;gap:14px;align-items:center;font-size:13.5px;color:var(--mut2);white-space:nowrap}
-.letra{display:flex;border:1px solid var(--linea2);border-radius:9px;overflow:hidden;background:var(--sup)}
-.letra button{border:0;background:none;min-width:38px;height:34px;cursor:pointer;font-weight:650}
-.letra button+button{border-left:1px solid var(--linea2);font-size:17px}
-.letra button:hover:not(:disabled){background:var(--cab)}
-.letra button:disabled{opacity:.35}
+.menu .letra{cursor:default}.menu .letra:hover{background:none}
+.letra .ab{display:flex;align-items:center;gap:4px}.letra output{min-width:46px;text-align:center;font-size:13.5px;color:var(--mut)}
+.letra button{border:1px solid var(--linea2);border-radius:8px;background:var(--sup);min-width:38px;height:34px;cursor:pointer;font-weight:650}.letra button:hover{background:var(--sel)}
+.menu section+section{border-top:1px solid var(--linea);margin-top:6px;padding-top:2px}
+.quien{display:flex;align-items:center;gap:7px;max-width:100%}.quien span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.quien i{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:10px;font-weight:700;background:var(--cab);color:var(--mut2)}
+.quien.yo{font-weight:650;color:var(--pri-t)}.quien.yo i{background:var(--pri-s);color:var(--pri-t)}
+.urge{display:inline-block;font-size:12px;font-weight:700;color:var(--rojo);background:var(--rojo-s);border-radius:6px;padding:0 6px;margin-right:2px}
+.fc-resp{display:grid;gap:8px}#ficha textarea.baja{min-height:44px}
+.hist small{display:block;color:var(--mut)}
+
 
 /* ===== menús emergentes ===== */
 .pop,.menu{position:fixed;z-index:50;background:var(--sup);border:1px solid var(--linea2);box-shadow:0 12px 34px rgba(4,15,18,.22);border-radius:12px;min-width:220px;max-width:min(380px,calc(100vw - 16px));max-height:min(460px,72vh);overflow:auto;padding:6px}
@@ -364,8 +366,7 @@ dialog.proyecto{width:min(620px,96vw)}
   .con-ficha #cuerpo{grid-template-columns:minmax(0,1fr)}
   .con-ficha #ficha{position:fixed;left:0;right:0;bottom:0;max-height:82%;z-index:45;border:0;border-radius:20px 20px 0 0;box-shadow:0 -14px 50px rgba(4,15,18,.4);padding-bottom:calc(24px + env(safe-area-inset-bottom,0px));animation:subir .22s ease-out}
   @keyframes subir{from{transform:translateY(40%);opacity:0}}
-  footer{padding:5px 8px calc(5px + env(safe-area-inset-bottom,0px))}.pie-t,.estado{display:none}
-  .lugares button{padding:3px 11px 3px 8px}
+  footer{height:calc(46px + env(safe-area-inset-bottom,0px));padding:0 4px env(safe-area-inset-bottom,0px)}.estado{display:none}
 }
 @media(max-width:520px){dialog .dos,.formatos,.cols-l{grid-template-columns:1fr}dialog form{padding:18px}}
 

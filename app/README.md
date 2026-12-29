@@ -41,13 +41,13 @@ python -m uvicorn main:app --port 8000
 En Mac, usa `python3` y `pip3`.
 
 - La primera vez, la hoja se llena con 30 reportes sintéticos. Con `SEMBRAR=0` arranca vacía.
-- Pruebas: `pip install -r requirements-dev.txt` y luego `python -m pytest -q` (70 pruebas).
+- Pruebas: `pip install -r requirements-dev.txt` y luego `python -m pytest -q` (116 pruebas).
 
 ## Cuentas y permisos
 
 | Rol | Puede |
 |---|---|
-| **Equipo** | Registrar, confirmar, corregir y dar seguimiento a reportes; descargar; cambiar su nombre, tema y contraseña. |
+| **Equipo** | Registrar, confirmar, corregir, tomar, pasar, compartir y dar seguimiento a reportes; descargar; cambiar su nombre, tema y contraseña. |
 | **Administrador** | Todo lo anterior, más: agregar personas, cambiar roles, generar contraseñas nuevas, desactivar cuentas, eliminar reportes, reentrenar la red y usar el simulador. |
 
 - **Agregar a alguien:** *Equipo → Agregar persona*. El sistema genera una contraseña temporal (p. ej. `brisa-faro-482`) que se muestra **una sola vez**. La persona la cambia en *Mi cuenta*.
@@ -55,9 +55,23 @@ En Mac, usa `python3` y `pip3`.
 - **Seguridad:**
   - las contraseñas se guardan cifradas con PBKDF2-SHA256, nunca en texto;
   - la sesión vive en una cookie firmada que JavaScript no puede leer;
-  - tras 5 intentos fallidos, la cuenta y la dirección quedan bloqueadas 5 minutos;
+  - tras varios intentos fallidos, esa cuenta queda bloqueada unos minutos, sin afectar a las demás;
   - cambiar la contraseña o desactivar a alguien cierra sus otras sesiones;
   - siempre queda al menos un administrador.
+
+### Asignación automática
+
+Cada reporte se asigna solo a una cuenta al llegar. El sistema elige a quien atiende ese tipo, está en su turno y tiene menos pendientes.
+
+- **Prepararlo (una vez):** en *Equipo*, indica de cada persona qué atiende, su turno y sus días. Si nadie lo configura, se reparte parejo.
+- **Verlo:** *Asignación* muestra a cada persona con sus reportes. Para pasar uno, arrástralo o usa el botón *Pasar*.
+- **Si alguien falta:** *No vino hoy* reparte sus reportes entre los demás. También se reparten solos si su turno empezó hace 45 minutos y no ha entrado al sistema.
+- **Urgencias:** si en 10 minutos nadie la empezó, pasa a otra persona.
+- **Lo que una persona asigna a mano se respeta,** salvo que quien lo tiene no haya ido.
+
+### Compartir un reporte
+
+En el detalle, *Compartir* lo envía a otras cuentas, con una nota y con permiso de verlo o de cambiarlo. También prepara el texto para mandarlo por WhatsApp o correo.
 
 ### Cuenta institucional (Microsoft 365 o Google Workspace)
 
@@ -88,7 +102,8 @@ Se enciende con el servidor y revisa cada minuto. No hay que hacer nada:
 
 | Qué | Cuándo | Dónde queda |
 |---|---|---|
-| **Respaldo** de la base de datos | Una vez al día | `datos/respaldos/`. Guarda los últimos 14 días. |
+| **Repartir** el trabajo | Cada minuto | Asigna lo que no tiene responsable, lo de quien no vino y las urgencias que nadie empezó. |
+| **Respaldo** de la base de datos | Una vez al día, y cada hora si algo cambió | `datos/respaldos/`. Guarda los últimos 14 días y las últimas 24 horas. |
 | **Informe del día** en Excel completo | A las 20:00. Si el servidor estaba apagado a esa hora, lo genera al encender. | `datos/informes/`. Se descarga desde la pantalla sencilla, en "Informes diarios guardados". |
 | **Aprender** de las correcciones del equipo | Al juntar 15 correcciones nuevas | La red nueva **solo reemplaza a la actual si es igual o más exacta** en los mensajes de prueba; si no, se conserva la anterior. |
 | **Vigilar tiempos** | Siempre | Marca "Ya pasó su tiempo" en los reportes abiertos que excedieron su tiempo objetivo. |
@@ -124,7 +139,10 @@ En la pantalla sencilla: **Descargar Excel**, eliges el periodo (hoy, ayer, 7 d�
 
 | Parte | Archivo | Resumen |
 |---|---|---|
-| Datos sintéticos | `sistema/sintetico.py` | Genera 8,000 mensajes etiquetados con abreviaturas ("expla central", "P1"), apodos (Chayo, Mari, Les), saludos, firmas, sin acentos y con errores de dedo. No usa datos de personas reales. |
+| Palabras | `sistema/palabras.py`, `datos/frases.json` | Las palabras de emergencia, las propias de cada tipo y frases completas de ejemplo. **Es lo más útil de ampliar** con las de tu trabajo. |
+| Lugares | `sistema/lugares.py` | Busca el lugar escrito en el mensaje, con errores de dedo. Si no aparece, no lo adivina: pregunta. |
+| Asignación | `sistema/asignacion.py` | A quién le toca cada reporte. |
+| Datos sintéticos | `sistema/sintetico.py` | Genera 13,000 mensajes etiquetados con abreviaturas ("expla central", "P1"), apodos (Chayo, Mari, Les), saludos, firmas, sin acentos y con errores de dedo. No usa datos de personas reales. |
 | Red neuronal | `sistema/modelo.py` | TF-IDF de n-gramas de caracteres (aguanta errores de dedo) más TF-IDF de palabras, luego un **perceptrón multicapa** (64 neuronas ReLU) y un softmax. Una red por campo. |
 | Autómata | `sistema/automata.py` | Máquina de estados finitos del ciclo de vida. Solo pasan las transiciones permitidas y cada cambio queda en el historial. |
 | Bandejas | `sistema/catalogos.py` | Reglas de enrutamiento: Urgente, Revisión manual, Logística, Eventos, Instalaciones, Objetos perdidos. |
@@ -143,10 +161,11 @@ En la pantalla sencilla: **Descargar Excel**, eliges el periodo (hoy, ayer, 7 d�
 
 ### Resultados medidos (último entrenamiento)
 
-- **En la prueba sintética** (15% apartado): tipo 100%, área 96%, persona 100%, prioridad 99%.
-- **En 20 mensajes escritos a mano que la red nunca vio:** tipo 95%, área 100%, persona 100%.
-  - El único error es un mensaje que mezcla dos reportes ("falta garrafón… y además el aire no prende").
-- **Sobre estas cifras:** ambos conjuntos los escribimos nosotros, no tu equipo, así que todavía no miden el desempeño con mensajes reales. Esa cifra sale cuando el equipo corrige filas: cada corrección se usa en el siguiente entrenamiento.
+- **Con 70 frases nuevas,** que no se usaron para enseñarle ni para elegir palabras (`simulacion/examen_nuevo.py`): tipo 80%, lugar 100%, persona 99%, urgencias 78%, falsas alarmas 4%.
+  - Lo que más se le complica es Seguridad (58%) y Limpieza (70%).
+  - Solo 2% de los mensajes pasa equivocado sin preguntar.
+- **En la prueba sintética** (15% apartado): 99% en tipo, persona y prioridad. Mide que aprendió lo que se le enseñó, no cómo le irá con mensajes reales.
+- **Sobre estas cifras:** todos los mensajes son inventados. La cifra real saldrá cuando el equipo empiece a corregir.
 
 ### El autómata
 
@@ -163,7 +182,7 @@ Si alguien intenta saltarse un paso (por ejemplo, de "Por revisar" directo a "At
 
 ### Aprende de las correcciones
 
-Cuando alguien corrige el tipo, el área, la persona o la prioridad, o confirma una clasificación, la corrección se guarda. El piloto automático reentrena solo al juntar 15 correcciones; también se puede forzar en la hoja con **IA → Reentrenar red**. Cada corrección cuenta como 8 ejemplos, y la red nueva solo se usa si es igual o más exacta que la anterior.
+Cuando alguien corrige el tipo, el área, la persona o la prioridad, o confirma una clasificación, la corrección se guarda. El piloto automático reentrena solo al juntar 15 correcciones; también se puede forzar en la hoja con **IA → Reentrenar red**. Cada corrección cuenta hasta como 4 ejemplos, sin que un tipo pese más que los demás, y la red nueva solo se usa si es igual o más exacta que la anterior.
 
 ## La lista completa (`/hoja`)
 
@@ -291,7 +310,7 @@ Arrastra el archivo (`.xlsx` o `.csv`) a la lista o a la página **Descargar**, 
 | Canal | Cómo |
 |---|---|
 | Gmail, Forms o cualquier otro | En Make.com: *HTTP → Make a request*. Método **POST** a `https://TU-SERVIDOR/api/mensajes`, cuerpo JSON `{"texto": "...", "canal": "Correo", "remitente": "..."}`, encabezado `X-Token: <APP_TOKEN_ENTRADA>`. |
-| WhatsApp Business (Meta) | URL del webhook `https://TU-SERVIDOR/api/webhook/whatsapp`, token de verificación = `WHATSAPP_VERIFY_TOKEN`. Lee los mensajes de texto y los registra solo. |
+| WhatsApp Business (Meta) | URL del webhook `https://TU-SERVIDOR/api/webhook/whatsapp`, token de verificación = `WHATSAPP_VERIFY_TOKEN` y clave secreta de la app de Meta = `WHATSAPP_APP_SECRET`. Sin la clave, rechaza los mensajes: es lo que evita que alguien mande reportes falsos. Registra textos; de fotos y audios guarda el aviso para que alguien los revise. |
 | Radio o en persona | Botón **Nuevo reporte** en la hoja. |
 
 ## Ponerlo en la nube (Render)
@@ -323,8 +342,8 @@ Así el sistema queda encendido siempre, con una dirección `https://…` a la q
 | `APP_CODIGO_INICIAL` | Código para crear la cuenta de administrador. Si no se define, se genera uno y se muestra en la ventana o en los registros. |
 | `APP_SECRETO` | Clave para firmar sesiones. Si no se define, se crea `datos/secreto.key`. |
 | `APP_URL`, `MS_CLIENT_ID`, `MS_CLIENT_SECRET`, `MS_TENANT`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_DOMINIO`, `DOMINIOS_PERMITIDOS`, `ALTA_AUTOMATICA` | Cuenta institucional (ver arriba). |
-| `APP_TOKEN_ENTRADA` | Protege `/api/mensajes` (Make.com). |
-| `WHATSAPP_VERIFY_TOKEN` | Activa el webhook de WhatsApp. |
+| `APP_TOKEN_ENTRADA` | Protege `/api/mensajes` (Make.com). Sin él, solo se aceptan mensajes de quien inició sesión. |
+| `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET` | Activan el webhook de WhatsApp. Hacen falta los dos. |
 | `TZ` | Zona horaria del servidor, por ejemplo `America/Mexico_City`. Define cuándo cambia el día y a qué hora sale el informe. |
 | `SEMBRAR` | `0` para empezar sin reportes de ejemplo. |
 | `APP_DB`, `APP_MODELO` | Dónde se guardan la base de datos y la red reentrenada. |
@@ -355,5 +374,5 @@ docker run -d -p 8000:8000 -v reportes-datos:/datos \
 **En el código (listas de fábrica):** conviene cuando se quiere que la red reconozca desde el principio muchas formas de escribirlo.
 
 1. `sistema/catalogos.py`: agrega el valor.
-2. `sistema/sintetico.py`: agrega cómo lo escribe la gente (`FORMAS_AREA`, `FORMAS_PERSONA` o plantillas en `PLANTILLAS`).
+2. Agrega cómo lo escribe la gente: lugares y nombres en `sistema/sintetico.py` (`FORMAS_AREA`, `FORMAS_PERSONA`); frases en `datos/frases.json`; palabras de urgencia en `sistema/palabras.py`.
 3. `python -m sistema.modelo` para reentrenar, y reinicia el servidor.

@@ -6,7 +6,7 @@ services:
     runtime: docker
     dockerfilePath: ./app/Dockerfile
     dockerContext: ./app
-    plan: starter            # el plan gratis no permite disco: los datos se borrarían en cada reinicio
+    plan: starter            # 512 MB de memoria; con años de reportes conviene uno de más. El gratis no permite disco: se borraría todo en cada reinicio
     healthCheckPath: /api/salud
     disk:
       name: datos
@@ -17,8 +17,11 @@ services:
         sync: false          # Render te lo pide: 6 dígitos que tú eliges para crear la cuenta de administrador
       - key: APP_TOKEN_ENTRADA
         generateValue: true  # token para Make.com (encabezado X-Token)
+      # WhatsApp (opcional): agrega WHATSAPP_VERIFY_TOKEN y WHATSAPP_APP_SECRET en Render → Environment. Sin la segunda se rechazan los mensajes.
       - key: TZ
         value: America/Mexico_City   # sin esto el servidor usa hora UTC y cambia de día a las 6 pm
+      - key: MALLOC_ARENA_MAX
+        value: "2"           # gasta un tercio menos de memoria cuando llegan muchos mensajes juntos
       - key: SEMBRAR
         value: "0"           # empieza vacío, sin los reportes de ejemplo
       - key: APP_DB

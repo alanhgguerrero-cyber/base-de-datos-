@@ -15,7 +15,7 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 ESTATICOS, DOCS = RAIZ / "app" / "static", RAIZ / "docs"
 sys.path.insert(0, str(RAIZ / "app"))
-from sistema import automata, catalogos  # noqa: E402
+from sistema import asignacion, automata, catalogos, palabras  # noqa: E402
 
 AREAS = ["Edificio A", "Plaza Norte", "Plaza Sur", "Acceso 1", "Sin especificar"]
 PERSONAS = ["Andrea", "Bruno", "Carla", "Diego", "Sin especificar"]
@@ -23,7 +23,7 @@ PERSONAS = ["Andrea", "Bruno", "Carla", "Diego", "Sin especificar"]
 TEXTOS = [("Rosario dice que en la explanada central ya no hay agua", "Andrea dice que en la plaza norte ya no hay agua"),
           ("Soy Leslie, en la expla H se acabó el garrafón", "Soy Carla, en la plaza sur se acabó el garrafón"),
           ("chayo dice q no hay agua en la expla central", "andrea dice q no hay agua en la plaza norte")]
-RUTAS = [('"/hoja?tabla="', '"hoja.html?tabla="'), ('href="/hoja"', 'href="hoja.html"'), ('href="/"', 'href="index.html"'),
+RUTAS = [('"/hoja?tabla="', '"hoja.html?tabla="'), ('href="/hoja"', 'href="hoja.html"'), ('href="/"', 'href="index.html"'), ('"/#reporte/"', '"index.html#reporte/"'),
          ('"/entrar"', '"index.html"')]
 PRIVADOS = re.compile(r"Rosario|Maricela|Leslie|\bSofi\b|Chayo|[Ee]xplanada|\bexpla\b|Puerta 1", re.I)
 
@@ -45,7 +45,9 @@ def main():
     config = {"tipos": catalogos.TIPOS, "areas": AREAS, "personas": PERSONAS, "prioridades": catalogos.PRIORIDADES,
               "canales": catalogos.CANALES, "estados": automata.ESTADOS, "buckets": catalogos.BUCKETS,
               "transiciones": {e: automata.siguientes(e) for e in automata.ESTADOS}, "eventos": automata.EVENTO_NOMBRE,
-              "umbral": catalogos.UMBRAL_CONFIANZA, "objetivos": catalogos.TIEMPO_OBJETIVO_MIN, "proveedores": []}
+              "umbral": catalogos.UMBRAL_CONFIANZA, "objetivos": catalogos.TIEMPO_OBJETIVO_MIN, "proveedores": [], "revisar": asignacion.REVISAR,
+              "palabras": {"urgente": palabras._URGENTE.pattern, "no_urgente": palabras._NO_URGENTE.pattern, "sin_prisa": palabras._SIN_PRISA.pattern,
+                           "pistas": {k: p.pattern for k, p in palabras._PISTAS.items()}}}
     (DOCS / "config.js").write_text("window.DEMO_CONFIG = " + json.dumps(config, ensure_ascii=False) + ";\n", encoding="utf-8")
     for extra in ("servidor.js", "xlsx.mini.min.js", "prueba.json"):
         shutil.copy(RAIZ / "pagina" / extra, DOCS / extra)

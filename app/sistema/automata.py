@@ -30,7 +30,8 @@ TRANSICIONES = {
 }
 EVENTO_NOMBRE = {"confirmar": "Confirmar clasificación", "corregir": "Corregir clasificación",
                  "iniciar": "Iniciar atención", "terminar": "Marcar atendido", "pausar": "Regresar a pendiente",
-                 "cancelar": "Cancelar", "reabrir": "Reabrir"}
+                 "cancelar": "Cancelar", "reabrir": "Reabrir", "asignar": "Asignar", "compartir": "Compartir"}
+SIN_CAMBIO = ("asignar", "compartir")            # quedan en el historial, pero no mueven el estado
 
 
 class TransicionInvalida(ValueError):

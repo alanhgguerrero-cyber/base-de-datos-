@@ -1,12 +1,12 @@
 """Piloto automático: lo que el servidor hace solo, sin que nadie lo toque.
 
 Cada minuto revisa y, cuando toca:
-  1. Respaldo diario   copia de la base de datos (se guardan los últimos 14 días).
-  2. Informe diario    a las 20:00 genera el Excel completo del día (se guardan 60).
-  3. Aprendizaje       cuando el equipo acumula 15 correcciones nuevas, reentrena la red
-                       neuronal; SOLO cambia a la red nueva si es al menos tan exacta como
-                       la actual en los mensajes de prueba. Si no, conserva la anterior.
-  4. Vigilancia        cuenta los reportes que pasaron su tiempo objetivo.
+  1. Asignación        da responsable a lo que no tiene y mueve lo de quien no vino o no lo ha empezado.
+  2. Respaldos         una copia de la base cada hora (las últimas 24) y una diaria (los últimos 14 días).
+  3. Informe diario    a las 20:00 genera el Excel del día; pasada la medianoche lo rehace ya completo (se guardan 60).
+  4. Aprendizaje       de madrugada, si el equipo acumuló 15 correcciones nuevas, reentrena la red neuronal; SOLO
+                       cambia a la red nueva si no empeora en ningún dato del examen. Si no, conserva la anterior.
+  5. Vigilancia        cuenta los reportes que pasaron su tiempo objetivo.
 
 Todo lo que hace queda en una bitácora visible en la pantalla.
 """
@@ -27,17 +27,22 @@ BITACORA = CARPETA / "bitacora.json"
 HORA_INFORME = 20
 MIN_CORRECCIONES = 15
 TOLERANCIA = 0.02          # la red nueva puede perder como mucho 2 puntos para aceptarse
+HORAS_APRENDER = range(1, 5)       # de madrugada, para no hacer lento el trabajo
+ESPERA_APRENDER_H = 36             # si a esa hora siempre está apagado, aprende de día después de esperar esto
+PAUSA_ERROR_S = 1800               # si una tarea falla, se vuelve a intentar en media hora
 CONSERVAR_RESPALDOS = 14
 CONSERVAR_INFORMES = 60
 
 
-def _puntaje(m: dict) -> float:
-    pe = m.get("prueba_externa") or {}
-    vals = [pe[k] for k in ("tipo", "area", "persona") if k in pe]
-    if vals:
-        return sum(vals) / len(vals)
-    ps = m.get("prueba_sintetica") or {}
-    return sum(ps.values()) / len(ps) if ps else 0.0
+def _notas(red) -> dict:
+    """Aciertos de una red en el examen, por dato."""
+    m = red.metricas
+    e = m.get("examen") or (red.examinar() if hasattr(red, "examinar") else {}) or m.get("prueba_externa") or {}
+    return {k: e[k] for k in ("tipo", "area", "persona") if k in e}
+
+
+def _media(d: dict) -> float:
+    return sum(d.values()) / len(d) if d else 0.0
 
 
 class Piloto:
@@ -48,6 +53,7 @@ class Piloto:
         self.estado = self._leer()
         self._hilo = None
         self._ultimo_intento = 0.0
+        self._pausas: dict[str, float] = {}
 
     # ---------- bitácora ----------
     def _leer(self) -> dict:
@@ -71,12 +77,37 @@ class Piloto:
         if not forzar and self.estado.get("ultimo_respaldo") == hoy:
             return None
         destino = RESPALDOS / f"reportes_{hoy}.db"
-        self.svc.db.respaldar(destino)
+        self._copiar(destino)
         for viejo in sorted(RESPALDOS.glob("reportes_*.db"))[:-CONSERVAR_RESPALDOS]:
             viejo.unlink()
         self.estado["ultimo_respaldo"] = hoy
         self.anotar("respaldo", f"Respaldo de la base de datos guardado ({destino.name}).")
         return destino
+
+    def _copiar(self, destino: Path):
+        RESPALDOS.mkdir(parents=True, exist_ok=True)
+        tmp = destino.with_suffix(".tmp")
+        tmp.unlink(missing_ok=True)
+        self.svc.db.respaldar(tmp)
+        tmp.replace(destino)                       # nunca queda una copia a medias
+
+    def respaldo_hora(self) -> Path | None:
+        """Una copia por hora, solo si algo cambió: lo más que se puede perder es una hora."""
+        marca = datetime.now().strftime("%Y-%m-%d %H")
+        if self.estado.get("ultima_hora") == marca or self.estado.get("rev_hora") == self.svc.db.version():
+            return None
+        destino = RESPALDOS / f"hora_{marca[-2:]}.db"
+        self._copiar(destino)
+        self.estado.update(ultima_hora=marca, rev_hora=self.svc.db.version())
+        self._guardar()
+        return destino
+
+    def repartir(self):
+        r = self.svc.equilibrar()
+        partes = [f"{r[k]} {t}" for k, t in (("asignados", "sin responsable o de quien ya salió"), ("de_ausentes", "de personas que no están"),
+                                            ("rescatados", "urgentes que nadie había empezado")) if r[k]]
+        if partes:
+            self.anotar("asignacion", "Se repartieron reportes: " + ", ".join(partes) + ".")
 
     def informe_diario(self, forzar=False) -> Path | None:
         ahora = datetime.now()
@@ -85,47 +116,60 @@ class Piloto:
         ultimo = self.estado.get("ultimo_informe") or ""
         if forzar or (ahora.hour >= HORA_INFORME and ultimo != hoy):
             periodo, dia = "hoy", hoy
-        elif ahora.hour < HORA_INFORME and ultimo < ayer:
-            periodo, dia = "ayer", ayer          # el servidor estuvo apagado a la hora del informe: se pone al día
+        elif (self.estado.get("informe_completo") or "") < ayer:
+            periodo, dia = "ayer", ayer          # ya terminó el día: se rehace con lo que llegó después de las 20:00
         else:
             return None
         db = self.svc.db
         filas = analitica.filtrar_periodo(db.listar(), periodo)
         if periodo == "ayer" and not filas:
-            self.estado["ultimo_informe"] = ayer
+            self.estado.update(ultimo_informe=max(ayer, ultimo), informe_completo=ayer)
             self._guardar()
             return None
         INFORMES.mkdir(parents=True, exist_ok=True)
         destino = INFORMES / f"informe_{dia}.xlsx"
+        nombres = {f["id"]: f["nombre"] for f in db._q("SELECT id, nombre FROM usuarios")}
+        filas = [{**f, "asignado": nombres.get(f["asignado_id"], "")} for f in filas]
         destino.write_bytes(excel.crear(filas, db.historial_todo(), periodo, self.svc.ia.metricas))
         for viejo in sorted(INFORMES.glob("informe_*.xlsx"))[:-CONSERVAR_INFORMES]:
             viejo.unlink()
         self.estado["ultimo_informe"] = max(dia, ultimo)
-        self.anotar("informe", f"Informe del {dia} generado: {len(filas)} reportes ({destino.name}).")
+        if periodo == "ayer":
+            self.estado["informe_completo"] = ayer
+        self.anotar("informe", f"Informe del {dia} {'completo' if periodo == 'ayer' else 'generado'}: {len(filas)} reportes ({destino.name}).")
         return destino
 
     def aprendizaje(self, forzar=False) -> str | None:
         cuenta = self.svc.db.contar_correcciones()
         if self.svc.entrenando:
             return None
-        if not forzar and (cuenta["nuevas"] < MIN_CORRECCIONES or time.time() - self._ultimo_intento < 3600):
-            return None
+        ahora = datetime.now()
+        # al actualizar el programa con vocabulario nuevo, la red se entrena una vez aunque no haya correcciones
+        vieja = getattr(self.svc.ia, "desactualizada", False) and self.estado.get("vocabulario") != modelo.VOCABULARIO
+        if not forzar and not vieja:
+            if cuenta["nuevas"] < MIN_CORRECCIONES or time.time() - self._ultimo_intento < 3600:
+                return None
+            desde = self.estado.setdefault("aprender_desde", ahora.strftime("%Y-%m-%d %H:%M"))
+            if ahora.hour not in HORAS_APRENDER and desde > (ahora - timedelta(hours=ESPERA_APRENDER_H)).strftime("%Y-%m-%d %H:%M"):
+                return None
         self._ultimo_intento = time.time()
         self.svc.entrenando = True
         try:
-            actual = _puntaje(self.svc.ia.metricas)
-            filas = sintetico.generar(8000)
+            self.estado.pop("aprender_desde", None)
+            self.estado["vocabulario"] = modelo.VOCABULARIO
+            actual = _notas(self.svc.ia)
+            filas = sintetico.generar()
             cand = modelo.Clasificador()
-            cand.entrenar(filas, self.svc.db.correcciones())
-            nuevo = _puntaje(cand.metricas)
+            cand.entrenar(filas, self.svc.correcciones_para_aprender())
+            nuevo = _notas(cand)
             self.svc.db.marcar_correcciones_usadas()
-            if nuevo + TOLERANCIA >= actual:
+            if _media(nuevo) + TOLERANCIA / 2 >= _media(actual) and all(nuevo.get(k, 0) + TOLERANCIA >= v for k, v in actual.items()):
                 cand.guardar()
                 self.svc.ia = cand
                 self.anotar("aprendizaje", f"La red aprendió de {cuenta['nuevas']} correcciones nuevas "
-                            f"(exactitud {actual:.0%} → {nuevo:.0%}).")
+                            f"(aciertos en el examen: {_media(actual):.0%} → {_media(nuevo):.0%}).")
                 return "aceptada"
-            self.anotar("aprendizaje", f"Se probó una red nueva pero era menos exacta ({nuevo:.0%} contra {actual:.0%}); "
+            self.anotar("aprendizaje", f"Se probó una red nueva pero era menos exacta ({_media(nuevo):.0%} contra {_media(actual):.0%}) o empeoraba en algún dato; "
                         "se conservó la actual.")
             return "rechazada"
         except Exception as e:  # noqa: BLE001
@@ -145,11 +189,14 @@ class Piloto:
             self._guardar()
 
     def ciclo(self):
-        for tarea in (self.respaldo, self.informe_diario, self.aprendizaje, self.revisar_vencidos):
+        for tarea in (self.repartir, self.respaldo, self.respaldo_hora, self.informe_diario, self.aprendizaje, self.revisar_vencidos):
+            if time.time() < self._pausas.get(tarea.__name__, 0):
+                continue
             try:
                 tarea()
             except Exception as e:  # noqa: BLE001 — el piloto nunca debe detener al servidor
-                self.anotar("error", f"{tarea.__name__}: {e}")
+                self._pausas[tarea.__name__] = time.time() + PAUSA_ERROR_S
+                self.anotar("error", f"{tarea.__name__}: {e}. Se intentará de nuevo en media hora.")
 
     # ---------- arranque ----------
     def iniciar(self):

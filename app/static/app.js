@@ -34,7 +34,8 @@ const fechaVer = s => { const m = String(s || "").match(/^(\d{4})-(\d{2})-(\d{2}
 
 // ================== estado ==================
 let CFG = null, FILAS = [], TABLAS = [], PROYECTOS = [], VISTA = [], VERSION = "", BK = {}, BK_ID = {};
-let TABLA = "todas";            // "todas" · número = una hoja · "p7" = proyecto 7 (varias hojas juntas)
+let EQUIPO = [], COMPARTIDOS = new Map();        // cuentas que atienden reportes · los que me compartieron
+let TABLA = "todas";            // "todas" · "mios" = los que me tocan · número = una hoja · "p7" = proyecto 7 (varias hojas juntas)
 const COLOR_BK = {urgente:"#c00000", revision:"#e07b39", logistica:"#2b6cb0", eventos:"#7b4bb7", instalaciones:"#2f855a", perdidos:"#8a6d1f"};
 const anchos = leerLS("anchos", {});
 let sel = {r: 0, c: 0}, ancla = null, editando = null, arrastrando = false;
@@ -55,13 +56,16 @@ const nombreTabla = id => TABLAS.find(t => t.id === id)?.nombre || "";
 const hojaDe = id => TABLAS.find(t => t.id === id);
 const esProyecto = () => typeof TABLA === "string" && TABLA[0] === "p";
 const proyectoActual = () => esProyecto() ? PROYECTOS.find(x => x.id === +TABLA.slice(1)) : null;
-const hojasVista = () => TABLA === "todas" ? null : esProyecto() ? (proyectoActual()?.hojas || []) : [TABLA];
-const enVista = f => { const h = hojasVista(); return !h || h.includes(f.tabla_id); };
+const hojasVista = () => TABLA === "todas" || TABLA === "mios" ? null : esProyecto() ? (proyectoActual()?.hojas || []) : [TABLA];
+const enVista = f => { if (TABLA === "mios") return f.asignado_id === CFG.yo.id || COMPARTIDOS.has(f.id); const h = hojasVista(); return !h || h.includes(f.tabla_id); };
 const editableHoja = id => hojaDe(id)?.editable ?? true;
-const editableFila = f => !f || editableHoja(f.tabla_id);
+const editableFila = f => !f || editableHoja(f.tabla_id) || f.asignado_id === CFG.yo.id || !!COMPARTIDOS.get(f.id)?.puede_editar;
+const editableDato = (f, k) => editableFila(f) || k === "asignado_id";       // cualquiera puede pasarle un reporte a alguien
+const NADIE = "Sin responsable", nombreDe = id => id == null || id === "" ? NADIE : EQUIPO.find(p => p.id === +id)?.nombre || "Otra cuenta";
+const responsables = () => [...EQUIPO.filter(p => p.recibe).sort((a, b) => (a.estado === "ausente") - (b.estado === "ausente") || comparar(a.nombre, b.nombre)).map(p => p.nombre), NADIE];
 const hojaParaNuevos = () => typeof TABLA === "number" && editableHoja(TABLA) ? TABLA : null;   // null → tu propia hoja
-const avisoSoloLectura = f => toast(`Esta fila está en «${nombreTabla(f.tabla_id)}», de ${hojaDe(f.tabla_id)?.dueno_nombre || "otra persona"}: solo la puede cambiar su dueño.`, true);
-const nombreVista = () => TABLA === "todas" ? "Todos los reportes" : esProyecto() ? proyectoActual()?.nombre || "" : nombreTabla(TABLA);
+const avisoSoloLectura = f => toast(`Esta fila está en «${nombreTabla(f.tabla_id)}», de ${hojaDe(f.tabla_id)?.dueno_nombre || "otra persona"}. Para cambiarla, asígnatela o pide que te la compartan.`, true);
+const nombreVista = () => TABLA === "todas" ? "Todos los reportes" : TABLA === "mios" ? "Me tocan a mí" : esProyecto() ? proyectoActual()?.nombre || "" : nombreTabla(TABLA);
 const estadosPosibles = desde => {            // estados alcanzables por el autómata (para la lista)
   const vistos = new Set([desde]), cola = [desde];
   while (cola.length) for (const v of Object.keys(CFG.transiciones[cola.shift()] || {})) if (!vistos.has(v)) { vistos.add(v); cola.push(v); }
@@ -69,23 +73,25 @@ const estadosPosibles = desde => {            // estados alcanzables por el aut�
 };
 const TODAS = [      // t: nombre completo (el de Excel) · s: nombre en la lista sencilla
   {k:"id", t:"ID", s:"Número", w:52, ws:90, tipo:"ro", num:true},
-  {k:"fecha", t:"Fecha/hora", s:"Cuándo", w:128, ws:106, tipo:"texto", ver:v => fechaVer(v), clave:f => f.fecha, az:["Más antiguos primero", "Más recientes primero"]},
+  {k:"fecha", t:"Fecha/hora", s:"Cuándo", w:128, ws:90, tipo:"texto", ver:v => fechaVer(v), clave:f => f.fecha, az:["Más antiguos primero", "Más recientes primero"]},
   {k:"canal", t:"Canal", s:"Cómo llegó", w:96, ws:130, tipo:"lista", op:() => CFG.canales},
   {k:"remitente", t:"Remitente", w:150, ws:170, tipo:"texto", vacio:true},
   {k:"mensaje", t:"Mensaje original", s:"Qué reportaron", w:360, ws:340, tipo:"texto"},
-  {k:"tipo", t:"Tipo de reporte", s:"Tipo", w:130, ws:142, tipo:"lista", op:() => CFG.tipos},
-  {k:"area", t:"Área", w:130, ws:140, tipo:"lista", op:() => CFG.areas},
-  {k:"persona", t:"Persona", s:"Quién reportó", w:110, ws:134, tipo:"lista", op:() => CFG.personas},
+  {k:"tipo", t:"Tipo de reporte", s:"Tipo", w:130, ws:138, tipo:"lista", op:() => CFG.tipos},
+  {k:"area", t:"Área", w:130, ws:112, tipo:"lista", op:() => CFG.areas},
+  {k:"persona", t:"Persona", s:"Quién reportó", w:110, ws:118, tipo:"lista", op:() => CFG.personas},
   {k:"prioridad", t:"Prioridad", w:80, ws:94, tipo:"lista", op:() => CFG.prioridades, clave:f => CFG.prioridades.indexOf(f.prioridad), az:["Alta primero", "Baja primero"]},
   {k:"bucket", t:"Bandeja", w:130, ws:155, tipo:"lista", op:() => CFG.buckets.map(b => b.nombre), ver:v => BK[v] || v || ""},
   {k:"confianza", t:"Confianza IA", s:"Seguridad de la IA", w:96, ws:155, tipo:"ro", num:true, ver:v => v == null ? "" : Math.round(v * 100) + "%", az:["Menos segura primero", "Más segura primero"]},
   {k:"revisar", t:"Revisar", s:"¿Falta revisar?", w:70, ws:145, tipo:"lista", op:() => ["Sí", "No"], ver:v => v === true || v === 1 ? "Sí" : v === false || v === 0 ? "No" : String(v ?? "")},
   {k:"estado", t:"Estado", w:104, ws:128, tipo:"lista", op:f => f ? estadosPosibles(f.estado) : CFG.estados, clave:f => CFG.estados.indexOf(f.estado), az:["Por revisar primero", "Terminados primero"]},
+  {k:"asignado_id", t:"Responsable", w:140, ws:152, tipo:"lista", vacio:true, op:responsables, ver:nombreDe},
+  {k:"solucion", t:"Solución", s:"Cómo se resolvió", w:200, ws:200, tipo:"texto", vacio:true},
   {k:"tabla_id", t:"Hoja", w:150, ws:165, tipo:"lista", op:() => TABLAS.filter(t => t.editable).map(t => t.nombre), ver:v => nombreTabla(v)},
 ];
 const COL = Object.fromEntries(TODAS.map(c => [c.k, c]));
-const ORDEN_SIMPLE = ["estado", "mensaje", "tipo", "area", "persona", "prioridad", "fecha", "tabla_id", "canal", "remitente", "bucket", "revisar", "confianza", "id"];
-const RECOMENDADAS = ["estado", "mensaje", "tipo", "area", "persona", "prioridad", "fecha"], FIJAS = ["estado", "mensaje"];
+const ORDEN_SIMPLE = ["estado", "mensaje", "tipo", "area", "persona", "asignado_id", "prioridad", "fecha", "solucion", "tabla_id", "canal", "remitente", "bucket", "revisar", "confianza", "id"];
+const RECOMENDADAS = ["estado", "mensaje", "tipo", "area", "persona", "asignado_id", "fecha"], FIJAS = ["estado", "mensaje"];
 let COLS = TODAS;                                // las columnas que se ven ahora
 function armarColumnas() {
   const k = COLS[sel.c]?.k;
@@ -99,12 +105,12 @@ const ancho = c => anchos[(EXCEL ? "" : "s.") + c.k] || (EXCEL ? c.w : c.ws);
 const iCol = k => COLS.findIndex(c => c.k === k);
 const texto = (f, c) => c.ver ? c.ver(f[c.k]) : String(f[c.k] ?? "");
 // valor que entiende el servidor a partir de lo que se ve o se escribe
-const aServidor = (k, v) => k === "tabla_id" ? String(TABLAS.find(t => t.nombre === v || String(t.id) === String(v))?.id ?? v) : String(v ?? "");
+const aServidor = (k, v) => k === "asignado_id" ? (v === NADIE ? "" : String(EQUIPO.find(p => p.nombre === v)?.id ?? v ?? "")) : k === "tabla_id" ? String(TABLAS.find(t => t.nombre === v || String(t.id) === String(v))?.id ?? v) : String(v ?? "");
 // valor crudo guardado en la fila → lo que hay que mandar para restaurarlo (deshacer)
 const crudoAServidor = (k, v) => k === "revisar" ? (v ? "Sí" : "No") : String(v ?? "");
 const editable = c => c.tipo !== "ro";
 const filaNueva = r => r === VISTA.length;
-const conFilaNueva = () => typeof TABLA !== "number" || editableHoja(TABLA);
+const conFilaNueva = () => TABLA !== "mios" && (typeof TABLA !== "number" || editableHoja(TABLA));
 const totalFilas = () => VISTA.length + (conFilaNueva() ? 1 : 0);
 
 // ================== datos ==================
@@ -114,9 +120,10 @@ async function cargar() {
   const antes = idsPrevios;
   idsPrevios = new Set(d.filas.map(f => f.id));
   nuevos = antes ? new Set(d.filas.filter(f => !antes.has(f.id)).map(f => f.id)) : new Set();
+  EQUIPO = d.equipo; COMPARTIDOS = new Map(d.compartidos.map(c => [c.reporte_id, c]));
   FILAS = d.filas; TABLAS = t; VERSION = d.version; Object.assign(CFG, d.opciones);
   for (const id of MARCADOS) if (!idsPrevios.has(id)) MARCADOS.delete(id);
-  if (typeof TABLA === "number" && !TABLAS.some(x => x.id === TABLA)) TABLA = tablaDeHoy();
+  if (typeof TABLA === "number" && !TABLAS.some(x => x.id === TABLA)) TABLA = "todas";
   if (esProyecto() && !proyectoActual()) TABLA = "todas";
   pintarSim(d.simulador);
   entrenandoUI(d.entrenando);
@@ -130,7 +137,6 @@ async function sondeo() {
   } catch {}
   setTimeout(sondeo, 2000);
 }
-const tablaDeHoy = () => TABLAS.find(t => t.propia)?.id ?? TABLAS.filter(t => t.compartida && t.fecha === hoyISO()).sort((a, b) => b.id - a.id)[0]?.id ?? "todas";
 
 // ================== vista (tabla + filtros + orden) ==================
 const pasa = (f, menos) => {
@@ -220,7 +226,7 @@ function encabezadoUI() {
   const total = FILAS.filter(enVista).length, n = VISTA.length - VISTA.filter(f => f.id === TOCADO && !pasa(f)).length, h = typeof TABLA === "number" ? hojaDe(TABLA) : null;
   $("eCuenta").textContent = n === total ? plural(total, "reporte", "reportes") : `${n} de ${total} reportes`;
   $("tituloLibro").textContent = nombreVista(); document.title = nombreVista() + " · Reportes";
-  $("subLibro").innerHTML = TABLA === "todas" ? "De todas las hojas juntas"
+  $("subLibro").innerHTML = TABLA === "todas" ? "De todas las hojas juntas" : TABLA === "mios" ? "Los que tienes asignados y los que te compartieron"
     : esProyecto() ? `Proyecto: junta ${plural(proyectoActual().hojas.length, "hoja", "hojas")}${proyectoActual().hojas.some(i => !editableHoja(i)) ? ". Lo que está en gris es de otras personas" : ""}`
     : h.compartida ? "Entrada del área: todo el equipo la puede cambiar"
     : h.propia ? "Tu hoja: todos la ven y solo tú la cambias"
@@ -231,7 +237,7 @@ const pildora = (txt, cls) => `<span class="pill ${cls}">${esc(txt)}</span>`;
 function celda(f, c, r, i) {
   let cls = c.tipo === "lista" ? "lista" : "";
   if (c.num) cls += " num";
-  if (!editableFila(f)) cls += " bloq";
+  if (!editableDato(f, c.k)) cls += " bloq";
   const v = texto(f, c);
   let html = esc(v);
   if (c.k === "confianza") {
@@ -240,9 +246,10 @@ function celda(f, c, r, i) {
   } else if (c.k === "bucket") html = `<span class="bk" style="background:${COLOR_BK[f.bucket] || "#999"}"></span>` + html;
   else if (c.k === "estado") html = pildora(v, CLASE_ESTADO[v]);
   else if (c.k === "prioridad" && v === "Alta") html = pildora(v, "e-alta");
-  else if (c.k === "mensaje") html = `<span class="msj">${html}</span>`;
+  else if (c.k === "mensaje") html = `<span class="msj">${!EXCEL && f.prioridad === "Alta" && !["Atendido", "Cancelado"].includes(f.estado) && iCol("prioridad") < 0 ? `<b class="urge">Urgente</b> ` : ""}${html}</span>`;
+  else if (c.k === "asignado_id") html = f.asignado_id == null ? (["Atendido", "Cancelado"].includes(f.estado) ? "" : `<span class="falta">${NADIE}</span>`) : EXCEL ? html : `<span class="quien${f.asignado_id === CFG.yo.id ? " yo" : ""}"><i>${esc(iniciales(v))}</i><span>${html}</span></span>`;
   else if (c.k === "fecha" && !EXCEL) html = esc(fechaFacil(f.fecha));
-  else if (v === "Sin especificar") html = `<span class="falta">Sin especificar</span>`;
+  else if (v === "Sin especificar") html = `<span class="falta"${EXCEL ? "" : ` title="Sin especificar"`}>${EXCEL ? "Sin especificar" : "—"}</span>`;
   return `<td class="${cls}" data-r="${r}" data-c="${i}">${html}</td>`;
 }
 const td = (r, c) => $("tabla").tBodies[0]?.rows[r]?.cells[c + 1];
@@ -299,6 +306,7 @@ function seleccionar(r1, c1, r2, c2) { ancla = {r: r1, c: c1}; sel = {r: r2, c: 
 
 // ================== guardar (todo pasa por lotes) ==================
 // cambios: [{f, k, valor}]  ·  nuevos: [{mensaje, ...}]
+const CON_ANTES = new Set(["mensaje", "tipo", "area", "persona", "prioridad", "remitente", "fecha", "solucion", "asignado_id"]);   // si alguien más lo cambió, se avisa en vez de pisarlo
 async function guardarLote(cambios, nuevosL = [], {registrar = true, aviso = ""} = {}) {
   cambios = cambios.filter(x => String(x.f[x.k] ?? "") !== String(x.valor) && crudoAServidor(x.k, x.f[x.k]) !== String(x.valor));
   if (!cambios.length && !nuevosL.length) return {creados: []};
@@ -307,7 +315,7 @@ async function guardarLote(cambios, nuevosL = [], {registrar = true, aviso = ""}
   let res;
   try {
     res = await api("/api/reportes/lote", {method: "POST", body: {
-      cambios: cambios.map(x => ({id: x.f.id, campo: x.k, valor: x.valor})), nuevos: nuevosL,
+      cambios: cambios.map(x => ({id: x.f.id, campo: x.k, valor: x.valor, ...(CON_ANTES.has(x.k) ? {antes: String(x.f[x.k] ?? "")} : {})})), nuevos: nuevosL,
       tabla_id: hojaParaNuevos()}});
   } catch (e) { toast(e.message, true); listoUI(); ficha_ = ""; pintarFicha(); return {creados: []}; }
   for (const f of res.filas) { const x = FILAS.find(y => y.id === f.id); if (x) Object.assign(x, f, {_b: undefined}); }
@@ -321,7 +329,7 @@ async function guardarLote(cambios, nuevosL = [], {registrar = true, aviso = ""}
   }
   refrescar();
   const nCamb = res.filas.length, nCre = res.creados.length, nErr = res.errores.length;
-  if (nErr) toast(`${nErr === 1 ? "Un cambio no se pudo aplicar" : nErr + " cambios no se pudieron aplicar"}: ${res.errores[0].error}`, true);
+  if (nErr) { cargar().catch(() => {}); toast(`${nErr === 1 ? "Un cambio no se pudo aplicar" : nErr + " cambios no se pudieron aplicar"}: ${res.errores[0].error}`, true); }
   else if (aviso) toast(aviso.replace("{n}", nCamb).replace("{c}", nCre), false, registrar && nCamb && DESHACER);
   else if (registrar) toast(cambios.some(x => ["tipo", "area", "persona", "prioridad"].includes(x.k)) ? "Guardado. La IA aprenderá de esta corrección." : "Guardado.", false, DESHACER);
   listoUI();
@@ -363,7 +371,7 @@ async function redo() {
 // ================== edición de una celda ==================
 function editarTexto(inicial) {
   const c = COLS[sel.c], f = VISTA[sel.r], nueva = filaNueva(sel.r);
-  if (!nueva && !editableFila(f)) return avisoSoloLectura(f);
+  if (!nueva && !editableDato(f, c.k)) return avisoSoloLectura(f);
   if (c.tipo === "ro") { toast(c.k === "id" ? "El número lo pone el sistema y no se cambia." : "Este dato lo calcula la IA."); return; }
   if (c.tipo === "lista" || c.k === "remitente") return abrirLista(inicial);
   const cel = td(sel.r, sel.c);
@@ -417,7 +425,7 @@ function remitentes() {                            // los más frecuentes primer
 function abrirLista(inicial) {
   const c = COLS[sel.c], f = VISTA[sel.r], nueva = filaNueva(sel.r), cel = td(sel.r, sel.c);
   if (!cel || editando) return;
-  if (!nueva && !editableFila(f)) return avisoSoloLectura(f);
+  if (!nueva && !editableDato(f, c.k)) return avisoSoloLectura(f);
   const valor = nueva ? (c.k === "tabla_id" ? nombreTabla(+NUEVA[c.k]) : NUEVA[c.k] ?? "") : texto(f, c), libre = c.k === "remitente", ops = libre ? remitentes() : null;
   const inp = document.createElement("input");
   inp.className = "ed"; inp.setAttribute("aria-label", titulo(c));
@@ -442,7 +450,7 @@ function abrirLista(inicial) {
 function celdasSeleccion(soloEditables = true) {
   const g = rango(), out = [];
   for (let r = g.r1; r <= Math.min(g.r2, VISTA.length - 1); r++)
-    for (let c = g.c1; c <= g.c2; c++) if (!soloEditables || (editable(COLS[c]) && editableFila(VISTA[r]))) out.push({f: VISTA[r], c: COLS[c], r, ci: c});
+    for (let c = g.c1; c <= g.c2; c++) if (!soloEditables || (editable(COLS[c]) && editableDato(VISTA[r], COLS[c].k))) out.push({f: VISTA[r], c: COLS[c], r, ci: c});
   return out;
 }
 function llenarSeleccion(valor) {                 // Ctrl+Enter: el mismo valor en todas las celdas elegidas
@@ -458,8 +466,7 @@ function llenarAbajo() {                          // Ctrl+D
   const cambios = [];
   for (let r = desde; r <= Math.min(g.r2, VISTA.length - 1); r++)
     for (let c = g.c1; c <= g.c2; c++) {
-      if (!editableFila(VISTA[r])) continue;
-      const col = COLS[c]; if (!editable(col) || col.k === "mensaje") continue;
+      const col = COLS[c]; if (!editable(col) || col.k === "mensaje" || !editableDato(VISTA[r], col.k)) continue;
       cambios.push({f: VISTA[r], k: col.k, valor: crudoAServidor(col.k, VISTA[origen][col.k])});
     }
   if (!cambios.length) return toast("No hay celdas que llenar (el mensaje y el ID no se copian).");
@@ -467,7 +474,7 @@ function llenarAbajo() {                          // Ctrl+D
 }
 function borrarContenido() {                      // Supr
   const cs = celdasSeleccion(), vaciables = cs.filter(x => x.c.vacio);
-  if (!vaciables.length) return toast("Solo «Remitente» puede quedar vacío. Para borrar el reporte completo usa «Eliminar».", true);
+  if (!vaciables.length) return toast("Ese dato no puede quedar vacío. Para borrar el reporte completo usa «Eliminar».", true);
   guardarLote(vaciables.map(x => ({f: x.f, k: x.c.k, valor: ""})), [], {aviso: "Contenido borrado."});
 }
 // --- copiar / cortar / pegar (compatibles con Excel) ---
@@ -508,7 +515,7 @@ async function pegar(texto_) {
       fila.forEach((v, j) => {
         const col = COLS[g.c1 + j];
         if (!col) return;
-        if (!editable(col) || !editableFila(VISTA[r])) { omitidas++; return; }
+        if (!editable(col) || !editableDato(VISTA[r], col.k)) { omitidas++; return; }
         if (!v.trim() && !col.vacio) { omitidas++; return; }
         cambios.push({f: VISTA[r], k: col.k, valor: aServidor(col.k, v)});
       });
@@ -739,6 +746,7 @@ function menuContextual(x, y) {
     : (EXCEL ? "" : op("detalle", "Ver detalle"))
     + (puede && f.revisar ? op("confirmar", "Los datos están bien") : "")
     + (puede ? pasosDe(f).map(([d, ev]) => `<button class="op" data-paso="${esc(d)}">${PASO[ev]}</button>`).join("") + "<hr>" : `<div class="sub-t">Hoja de ${esc(hojaDe(f.tabla_id)?.dueno_nombre || "otra persona")}: solo puedes verla</div>`)
+    + (f.asignado_id === CFG.yo.id || ["Atendido", "Cancelado"].includes(f.estado) ? "" : op("tomar", "Yo lo atiendo")) + op("compartir", "Compartir…")
     + (EXCEL && puede ? op("cortarM", "Cortar", "", "Ctrl+X") : "") + op("copiarBoton", "Copiar", "", "Ctrl+C")
     + (EXCEL && puede ? op("pegarBoton", "Pegar", "", "Ctrl+V") + op("llenarAbajo", "Llenar hacia abajo", "", "Ctrl+D") + op("borrarContenido", "Borrar contenido", "", "Supr") : "")
     + op("historial", "Ver historial")
@@ -755,7 +763,7 @@ $("menu").addEventListener("click", e => {
   $("menu").hidden = true; R.focus();
   if (o.dataset.paso) return guardar(VISTA[sel.r], "estado", o.dataset.paso);
   if (o.dataset.mover) { const ids = celdasSeleccion(false).map(x => x.f); return guardarLote([...new Set(ids)].map(f => ({f, k: "tabla_id", valor: o.dataset.mover})), [], {aviso: "Movido a «" + nombreTabla(+o.dataset.mover) + "»."}); }
-  ({cortarM: cortarBoton, copiarBoton, pegarBoton, llenarAbajo, borrarContenido, confirmar, reclasificar, historial, borrar, irFilaNueva, detalle: () => verFicha(true)})[o.dataset.a]?.();
+  ({cortarM: cortarBoton, copiarBoton, pegarBoton, llenarAbajo, borrarContenido, confirmar, reclasificar, historial, borrar, irFilaNueva, tomar, compartir, detalle: () => verFicha(true)})[o.dataset.a]?.();
 });
 $("menu").addEventListener("keydown", e => {       // flechas dentro del menú
   if (!["ArrowDown", "ArrowUp"].includes(e.key)) return;
@@ -774,12 +782,18 @@ async function reclasificar() {
   try { aplicar(f, await api(`/api/reportes/${f.id}/reclasificar`, {method: "POST"})); toast("La IA volvió a clasificar el reporte."); }
   catch (e) { toast(e.message, true); }
 }
+async function tomar() {
+  const f = VISTA[sel.r]; if (!f) return;
+  try { aplicar(f, await api(`/api/reportes/${f.id}/tomar`, {method: "POST"})); toast("Es tuyo. Quedó en proceso."); }
+  catch (e) { toast(e.message, true); }
+}
+function compartir() { const f = VISTA[sel.r]; if (f) location.href = "/#reporte/" + f.id + "/compartir"; }
 async function historial() {
   const f = VISTA[sel.r]; if (!f) return;
   const h = await api(`/api/reportes/${f.id}/historial`);
   $("hTit").textContent = `Historial del reporte ${f.id}`;
   $("hCuerpo").innerHTML = `<p class="sub">${esc(f.mensaje)}</p><div class="scroll"><table class="hist"><tr><th>Cuándo</th><th>Estaba</th><th>Pasó a</th><th>Qué se hizo</th><th>Quién</th></tr>
-    ${h.map(x => `<tr><td>${esc(fechaVer(x.fecha))}</td><td>${esc(x.origen || "—")}</td><td>${esc(x.destino)}</td><td>${esc(CFG.eventos[x.evento] || x.evento)}</td><td>${esc(x.usuario)}</td></tr>`).join("")}</table></div>`;
+    ${h.map(x => `<tr><td>${esc(fechaVer(x.fecha))}</td><td>${esc(x.origen || "—")}</td><td>${esc(x.destino)}</td><td>${esc(CFG.eventos[x.evento] || x.evento)}${x.nota ? `<small>${esc(x.nota)}</small>` : ""}</td><td>${esc(x.usuario)}</td></tr>`).join("")}</table></div>`;
   $("dHist").showModal();
 }
 async function borrar() {
@@ -830,9 +844,9 @@ function pintarFicha() {
     F.innerHTML = `<div class="fc-cab"><b>${plural(MARCADOS.size, "reporte elegido", "reportes elegidos")}</b>${cerrar}</div>
       <p class="fc-de">Lo que cambies aquí se aplica a todos los elegidos.</p>
       <div class="fc-campos">${campo("estado", "Estado", CFG.estados.filter(e => e !== "Por revisar"))}${campo("prioridad", "Prioridad", CFG.prioridades)}${auto("tipo", "Tipo")}${auto("area", "Área")}
-      ${auto("persona", "Quién reportó")}${campo("tabla_id", "Mover a la hoja", TABLAS.filter(t => t.editable).map(t => [t.id, corto(t.nombre)]))}</div>
+      ${auto("persona", "Quién reportó")}${auto("asignado_id", "Responsable")}${campo("tabla_id", "Mover a la hoja", TABLAS.filter(t => t.editable).map(t => [t.id, corto(t.nombre)]))}</div>
       <div class="fc-mas"><button data-f="soltar">${ICO("x")}Ya no elegir ninguno</button><button data-f="borrar" class="rojo">${ICO("borrar")}Eliminar los elegidos</button></div>`;
-    F.querySelectorAll(".au-in").forEach(i => Autollenar.poner(i, {...campoAuto(i.dataset.au), valor: "", fin: v => v && cambiarVarios(i.dataset.au, v)}));
+    F.querySelectorAll(".au-in").forEach(i => Autollenar.poner(i, {...campoAuto(i.dataset.au), valor: "", fin: v => v && cambiarVarios(i.dataset.au, aServidor(i.dataset.au, v))}));
     return;
   }
   const f = VISTA[sel.r];
@@ -841,22 +855,25 @@ function pintarFicha() {
     F.innerHTML = `<div class="fc-cab"><b>Detalle</b>${cerrar}</div><div class="fc-vacia">${ICO("ficha")}<span>Elige un reporte de la lista para ver sus datos y cambiarlos aquí.</span></div>`;
     return;
   }
-  const firma = JSON.stringify([f.id, f.estado, f.revisar, f.mensaje, f.tipo, f.area, f.persona, f.prioridad, f.tabla_id, f.remitente, f.fecha]);
+  const firma = JSON.stringify([f.id, f.estado, f.revisar, f.mensaje, f.tipo, f.area, f.persona, f.prioridad, f.tabla_id, f.remitente, f.fecha, f.asignado_id, f.solucion, EQUIPO.length]);
   if (firma === ficha_ || (enFicha() && ficha_.startsWith(`[${f.id},`) && document.activeElement.tagName === "TEXTAREA")) return;
   const foco = enFicha() ? document.activeElement.dataset.k || document.activeElement.dataset.au : null, llenando = Autollenar.estado(), mismo = ficha_.startsWith(`[${f.id},`), alto = F.scrollTop;
   ficha_ = firma;
   const puede = editableFila(f), no = puede ? "" : "disabled";
-  const campo = (k, t) => `<label>${t}<input class="au-in" data-au="${k}" ${no}></label>`;
+  const campo = (k, t, cls = "") => `<label class="${cls}">${t}<input class="au-in" data-au="${k}" ${editableDato(f, k) ? "" : "disabled"}></label>`;
+  const cerrado = ["Atendido", "Cancelado"].includes(f.estado), mio = f.asignado_id === CFG.yo.id;
   const pasos = puede ? pasosDe(f) : [];
   F.innerHTML = `<div class="fc-cab"><b>Reporte ${f.id}</b>${pildora(f.estado, CLASE_ESTADO[f.estado])}${cerrar}</div>
     <p class="fc-de">${esc(fechaFacil(f.fecha))} · ${esc(f.canal)}${f.remitente ? " · " + esc(f.remitente) : ""}</p>
-    ${puede ? "" : `<div class="fc-nota">${ICO("candado")}<span>Está en la hoja de <b>${esc(hojaDe(f.tabla_id)?.dueno_nombre || "otra persona")}</b>. Puedes verlo, pero no cambiarlo.</span></div>`}
+    ${puede ? "" : `<div class="fc-nota">${ICO("candado")}<span>Está en la hoja de <b>${esc(hojaDe(f.tabla_id)?.dueno_nombre || "otra persona")}</b>. Puedes verlo; para cambiarlo, tómalo o pide que te lo compartan.</span></div>`}
+    ${cerrado ? "" : `<div class="fc-resp">${campo("asignado_id", mio ? "Responsable: te toca a ti" : "Responsable", "ancho")}${mio ? "" : `<button class="fc-bt" data-f="tomar">Yo lo atiendo</button>`}</div>`}
     ${puede && f.revisar ? `<div class="fc-duda"><b>¿La IA lo entendió bien?</b><p>Tuvo dudas. Corrige abajo lo que esté mal, o confirma si todo está bien.</p><button class="fc-bt prim" data-f="confirmar">${ICO("ok")}Los datos están bien</button></div>` : ""}
     <label>Qué reportaron<textarea data-k="mensaje" ${no}>${esc(f.mensaje)}</textarea></label>
     ${pasos.length && !f.revisar ? `<div class="fc-pasos"><h3>¿Qué sigue?</h3>${pasos.filter(([, ev]) => ev !== "cancelar").map(([d, ev]) => `<button class="fc-bt${ev === "iniciar" || ev === "terminar" ? " prim" : ""}" data-paso="${esc(d)}">${PASO[ev]}</button>`).join("")}</div>` : ""}
+    ${f.estado === "Atendido" || f.estado === "En proceso" ? `<label>¿Cómo se resolvió?<textarea data-k="solucion" class="baja" placeholder="Opcional. Ej.: Se cambió la lámpara" ${no}>${esc(f.solucion || "")}</textarea></label>` : ""}
     <div class="fc-campos">${campo("tipo", "Tipo")}${campo("area", "Área")}${campo("persona", "Quién reportó")}${campo("prioridad", "Prioridad")}
       <label class="ancho">Guardado en la hoja<select data-k="tabla_id" ${no}>${TABLAS.filter(t => t.editable || t.id === f.tabla_id).map(t => `<option value="${t.id}" ${t.id === f.tabla_id ? "selected" : ""}>${esc(t.nombre)}</option>`).join("")}</select></label></div>
-    <div class="fc-mas"><button data-f="historial">${ICO("reloj")}Ver historial</button>${puede ? `<button data-f="reclasificar">${ICO("ia")}Clasificar otra vez con la IA</button>
+    <div class="fc-mas"><button data-f="compartir">${ICO("compartir")}Compartir…</button><button data-f="historial">${ICO("reloj")}Ver historial</button>${puede ? `<button data-f="reclasificar">${ICO("ia")}Clasificar otra vez con la IA</button>
       ${pasos.some(([, ev]) => ev === "cancelar") ? `<button data-paso="Cancelado">${ICO("x")}Cancelar el reporte</button>` : ""}<button data-f="borrar" class="rojo">${ICO("borrar")}Eliminar</button>` : ""}</div>`;
   F.querySelectorAll(".au-in").forEach(i => Autollenar.poner(i, {...campoAuto(i.dataset.au), valor: texto(f, COL[i.dataset.au]),
     fin: v => { const x = FILAS.find(y => y.id === f.id); if (v != null && x) guardar(x, i.dataset.au, v); }}));
@@ -867,10 +884,10 @@ function pintarFicha() {
 $("ficha").addEventListener("click", e => {
   const b = e.target.closest("[data-f],[data-paso]"); if (!b) return;
   if (b.dataset.paso) return guardar(VISTA[sel.r], "estado", b.dataset.paso);
-  ({cerrar: () => { verFicha(false, !angosta.matches); R.focus(); }, soltar: () => { MARCADOS.clear(); dibujarTabla(); if (angosta.matches || !FICHA) verFicha(false); }, confirmar, reclasificar, historial, borrar})[b.dataset.f]();
+  ({cerrar: () => { verFicha(false, !angosta.matches); R.focus(); }, soltar: () => { MARCADOS.clear(); dibujarTabla(); if (angosta.matches || !FICHA) verFicha(false); }, confirmar, reclasificar, historial, borrar, tomar, compartir})[b.dataset.f]();
 });
 async function cambiarVarios(k, valor) {
-  const elegidos = FILAS.filter(x => MARCADOS.has(x.id)), mios = elegidos.filter(editableFila), ajenos = elegidos.length - mios.length;
+  const elegidos = FILAS.filter(x => MARCADOS.has(x.id)), mios = elegidos.filter(f => editableDato(f, k)), ajenos = elegidos.length - mios.length;
   await guardarLote(mios.map(x => ({f: x, k, valor})), [], {aviso: `Listo: {n} de ${elegidos.length} reportes cambiaron.`});
   if (ajenos) toast(`${plural(ajenos, "reporte es", "reportes son")} de otra persona y no se ${ajenos === 1 ? "cambió" : "cambiaron"}.`, true);
 }
@@ -888,37 +905,35 @@ $("bFicha").onclick = () => verFicha(!$("app").classList.contains("con-ficha"), 
 // ================== abajo: en qué hoja estoy ==================
 const DIA_CORTO = {"Lunes": "Lun", "Martes": "Mar", "Miércoles": "Mié", "Jueves": "Jue", "Viernes": "Vie", "Sábado": "Sáb", "Domingo": "Dom"};
 const corto = n => { const m = n.match(/^(\S+) (\d+ \S+) (\d{4})(.*)$/); if (!m || !DIA_CORTO[m[1]]) return n; return `${DIA_CORTO[m[1]]} ${m[2]}${m[3] == new Date().getFullYear() ? "" : " " + m[3]}${m[4]}`; };
-const iniciales = n => String(n || "?").trim().split(/\s+/).slice(0, 2).map(x => x[0]).join("").toUpperCase();
+const iniciales = n => (String(n || "").match(/[\p{L}\p{N}]+/gu) || ["?"]).slice(0, 2).map(x => x[0]).join("").toUpperCase();
 function ordenTabs() {                     // el orden de las hojas (también para Ctrl+Re Pág / Av Pág)
   const mias = TABLAS.filter(t => t.propia), entrada = TABLAS.filter(t => t.compartida), otras = TABLAS.filter(t => !t.propia && !t.compartida);
-  return {mias, entrada, otras, lista: ["todas", ...PROYECTOS.map(x => "p" + x.id), ...mias.map(t => t.id), ...entrada.map(t => t.id), ...otras.map(t => t.id)]};
+  return {mias, entrada, otras, lista: ["todas", "mios", ...PROYECTOS.map(x => "p" + x.id), ...mias.map(t => t.id), ...entrada.map(t => t.id), ...otras.map(t => t.id)]};
 }
 let CUENTA = new Map();                    // reportes por hoja
 const nReportes = id => CUENTA.get(id) || 0;
 const nProyecto = x => x.hojas.reduce((a, h) => a + nReportes(h), 0);
 const hojaDeHoy = () => TABLAS.filter(t => t.compartida && t.fecha === hoyISO()).sort((a, b) => b.id - a.id)[0];
-function lugares() {                       // pocos botones fijos: cada uno es un grupo, sin importar cuántas hojas haya
+function grupos() {                        // todo lo que hay además de las pestañas fijas
   const o = ordenTabs(), hoy = hojaDeHoy();
-  const deHoja = t => ({v: t.id, n: corto(t.nombre), d: `${t.compartida || t.propia ? "" : t.dueno_nombre + " · "}${plural(nReportes(t.id), "reporte", "reportes")}`, i: t.editable ? "lista" : "candado"});
-  return [
-    {id: "todas", ic: "lista", n: "Todos", d: plural(FILAS.length, "reporte", "reportes"), xs: [{v: "todas"}]},
-    hoy && {id: "hoy", ic: "hoy", n: "Hoy", d: plural(nReportes(hoy.id), "reporte", "reportes"), xs: [{v: hoy.id}]},
-    {id: "mias", ic: "persona", n: "Mis hojas", xs: o.mias.map(deHoja)},
-    {id: "dias", ic: "reloj", n: "Otros días", xs: o.entrada.filter(t => t !== hoy).map(deHoja)},
-    {id: "equipo", ic: "equipo", n: "Del equipo", xs: o.otras.map(deHoja)},
-    {id: "proy", ic: "proyecto", n: "Proyectos", xs: PROYECTOS.map(x => ({v: "p" + x.id, n: x.nombre, d: `${plural(x.hojas.length, "hoja", "hojas")} · ${plural(nProyecto(x), "reporte", "reportes")}`, i: "proyecto"}))},
-  ].filter(g => g && g.xs.length);
+  const deHoja = t => ({v: t.id, n: corto(t.nombre), d: `${t.compartida || t.propia ? "" : t.dueno_nombre + " · "}${nReportes(t.id)}`, i: t.editable ? "lista" : "candado"});
+  return [["Mis hojas", o.mias.map(deHoja)], ["Proyectos", PROYECTOS.map(x => ({v: "p" + x.id, n: x.nombre, d: `${plural(x.hojas.length, "hoja", "hojas")} · ${nProyecto(x)}`, i: "proyecto"}))],
+    ["Días anteriores", o.entrada.filter(t => t !== hoy).map(deHoja)], ["Del equipo", o.otras.map(deHoja)]].filter(g => g[1].length);
 }
+/** Pocas pestañas y siempre las mismas; las demás hojas están en «Más hojas». Si abres una de esas, aparece como pestaña. */
 function pintarTabs() {
   CUENTA = new Map(); for (const f of FILAS) CUENTA.set(f.tabla_id, (CUENTA.get(f.tabla_id) || 0) + 1);
-  $("tabs").innerHTML = lugares().map(g => {
-    const act = g.xs.find(x => String(x.v) === String(TABLA)), uno = g.xs.length === 1;
-    const n = g.d ? g.n : act ? act.n : uno && g.id === "mias" ? "Mi hoja" : g.n, d = g.d || (act ? g.n : uno ? g.xs[0].n : plural(g.xs.length, g.id === "proy" ? "proyecto" : "hoja", g.id === "proy" ? "proyectos" : "hojas"));
-    return `<button data-g="${g.id}" class="${act ? "on" : ""}" ${act ? 'aria-current="true"' : ""} ${uno ? "" : 'aria-haspopup="menu"'}>${ICO(g.ic)}<span><b>${esc(n)}</b><small>${esc(d)}</small></span>${uno ? "" : `<svg class="sube"><use href="#i-subirmenu"/></svg>`}</button>`;
-  }).join("") + `<button class="crear" id="bNuevaTabla" aria-haspopup="menu">${ICO("mas")}<span><b>Crear</b><small>hoja o proyecto</small></span></button>`;
+  const o = ordenTabs(), hoy = hojaDeHoy(), mia = o.mias[0], abierto = f => !["Atendido", "Cancelado"].includes(f.estado);
+  const xs = [["todas", "Todos", FILAS.length], hoy && [hoy.id, "Hoy", nReportes(hoy.id)],
+    ["mios", "Me tocan", FILAS.filter(f => abierto(f) && (f.asignado_id === CFG.yo.id || COMPARTIDOS.has(f.id))).length], mia && [mia.id, "Mi hoja", nReportes(mia.id)]].filter(Boolean);
+  if (!xs.some(x => String(x[0]) === String(TABLA))) xs.push([TABLA, esProyecto() ? proyectoActual()?.nombre : corto(nombreTabla(TABLA)), FILAS.filter(enVista).length]);
+  const mas = grupos().reduce((a, g) => a + g[1].length, 0) > (mia ? 1 : 0);
+  $("tabs").innerHTML = xs.map(([v, n, c]) => `<button data-t="${v}" class="tab" ${String(v) === String(TABLA) ? 'aria-current="true"' : ""} title="${esc(n)}: ${plural(c, "reporte", "reportes")}"><span>${esc(n)}</span><em>${c}</em></button>`).join("")
+    + (mas ? `<button class="tab otras" id="bOtras" aria-haspopup="menu">Más hojas<svg class="sube"><use href="#i-subirmenu"/></svg></button>` : "")
+    + `<button class="tab crear" id="bNuevaTabla" aria-haspopup="menu" aria-label="Crear una hoja o un proyecto" title="Crear una hoja o un proyecto">${ICO("mas")}</button>`;
 }
 function irTabla(t) {
-  TABLA = t === "todas" ? "todas" : String(t)[0] === "p" ? String(t) : +t; guardarLS("tabla", TABLA);
+  TABLA = t === "todas" || t === "mios" ? t : String(t)[0] === "p" ? String(t) : +t; guardarLS("tabla", TABLA);
   NUEVA = {}; ancla = null; filtros = {}; MARCADOS.clear();
   const u = new URL(location); u.searchParams.delete("tabla"); u.searchParams.delete("proyecto");
   if (esProyecto()) u.searchParams.set("proyecto", TABLA.slice(1)); else if (TABLA !== "todas") u.searchParams.set("tabla", TABLA);
@@ -933,14 +948,12 @@ $("tabs").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   const r = b.getBoundingClientRect();
   if (b.id === "bNuevaTabla") return menuCrear(r);
-  const g = lugares().find(x => x.id === b.dataset.g);
-  if (g.xs.length === 1) return String(TABLA) === String(g.xs[0].v) ? R.focus() : irTabla(g.xs[0].v);
-  abrirMenu(r.left, r.top - 8, `<div class="sub-t">${g.n}</div>${g.xs.length > 8 ? `<input class="m-busca" type="search" placeholder="Buscar una hoja" aria-label="Buscar una hoja">` : ""}`
-    + g.xs.map(x => `<button class="op${String(x.v) === String(TABLA) ? " on" : ""}" data-m="${x.v}"><span class="iz">${ICO(x.i)}<span>${esc(x.n)}</span></span><em>${esc(x.d)}</em></button>`).join("")
-    + (g.id === "proy" ? `<hr><button class="op" data-m="nuevoP">Juntar hojas en otro proyecto…</button>` : g.id === "mias" ? `<hr><button class="op" data-m="nueva">Crear otra hoja…</button>` : ""),
-    m => m === "nuevoP" ? dialogoProyecto(null) : m === "nueva" ? nuevaTabla() : irTabla(m), true);
+  if (b.dataset.t) return b.dataset.t === String(TABLA) ? R.focus() : irTabla(b.dataset.t);
+  const gs = grupos(), total = gs.reduce((a, g) => a + g[1].length, 0);
+  abrirMenu(r.left, r.top - 8, (total > 8 ? `<input class="m-busca" type="search" placeholder="Buscar una hoja, un día o una persona" aria-label="Buscar una hoja">` : "")
+    + gs.map(([n, xs]) => `<section><div class="sub-t">${n}</div>${xs.map(x => `<button class="op${String(x.v) === String(TABLA) ? " on" : ""}" data-m="${x.v}"><span class="iz">${ICO(x.i)}<span>${esc(x.n)}</span></span><em>${esc(x.d)}</em></button>`).join("")}</section>`).join(""), irTabla, true);
   const q = $("menu").querySelector(".m-busca");
-  if (q) q.oninput = () => $("menu").querySelectorAll("[data-m]").forEach(o => o.hidden = !sinAcentos(o.textContent).includes(sinAcentos(q.value)));
+  if (q) q.oninput = () => $("menu").querySelectorAll("section").forEach(g => { let n = 0; g.querySelectorAll("[data-m]").forEach(o => n += !(o.hidden = !sinAcentos(o.textContent).includes(sinAcentos(q.value.trim())))); g.hidden = !n; });
 });
 const menuCrear = r => abrirMenu(r.left, r.top - 8, `<button class="op" data-m="hoja"><span class="iz">${ICO("lista")}<span>Una hoja nueva<small>Tuya, para separar reportes</small></span></span></button>
   <button class="op" data-m="proy"><span class="iz">${ICO("proyecto")}<span>Un proyecto<small>Junta varias hojas en una sola lista</small></span></span></button>`,
@@ -1082,9 +1095,10 @@ const TAREAS = [   // qué quiere hacer la persona → botón que se lo muestra 
   ["Llenar rápido", "Elige una casilla, escribe las primeras letras y pulsa Tab: se completa y pasa a la siguiente.", "#tabla td.lista"],
   ["Agregar un lugar, un tipo o una persona", "Escríbelo donde va y elige «Agregar». También en Más → Tipos, áreas y personas.", "#bMas"],
   ["Avisar que ya se atendió", "En el detalle: «Empezar a atender» y después «Marcar como atendido».", "#ficha"],
+  ["Pasarle un reporte a alguien", "Escribe su nombre en la columna «Responsable». También en Inicio → Asignación.", "#tabs"],
   ["Ver solo lo pendiente", "Los botones de colores muestran un estado a la vez.", "#chips"],
   ["Cambiar varios a la vez", "Marca las casillas de la izquierda y elige el cambio en el detalle.", "#marcaTodos"],
-  ["Ver otro día, mis hojas o un proyecto", "Se elige en la barra de abajo.", "#tabs"],
+  ["Ver lo que me toca, otro día o un proyecto", "Se elige en las pestañas de abajo; las demás están en «Más hojas».", "#tabs"],
   ["Sacar un Excel o PDF", "Con la lista que estás viendo o con las fechas que elijas.", "#bDescargar"],
   ["Regresar un error", "Deshace el último cambio.", "#bDeshacer"]];
 function abrirAtajos() {
@@ -1113,9 +1127,15 @@ $("bMas").onclick = () => {
   const r = $("bMas").getBoundingClientRect();
   const o = (m, ic, txt, d = "", on = "") => `<button class="op ${on}" data-m="${m}"><span class="iz">${ICO(ic)}<span>${txt}${d ? `<small>${d}</small>` : ""}</span></span></button>`;
   abrirMenu(r.right - 320, r.bottom + 4, o("abrir", "abrir", "Traer un Excel…", "También puedes arrastrarlo a la pantalla") + o("reemplazar", "reemplazar", "Cambiar una palabra en todos…") + o("imprimir", "imprimir", "Imprimir la lista") + "<hr>"
-    + (EXCEL ? "" : o("columnas", "lista", "Elegir columnas…")) + o("listas", "ficha", "Tipos, áreas y personas…", "Agregar o quitar opciones de las listas") + o("excel", "xls", EXCEL ? "Volver a la lista sencilla" : "Modo Excel", EXCEL ? "Solo los datos esenciales" : "Celdas con letras y números, y todas las columnas") + o("tema", "tema", "Cambiar colores", "Ahora: " + NOM_TEMA[Tema.get()]) + "<hr>"
+    + (EXCEL ? "" : o("columnas", "lista", "Elegir columnas…")) + o("listas", "ficha", "Tipos, áreas y personas…", "Agregar o quitar opciones de las listas") + o("excel", "xls", EXCEL ? "Volver a la lista sencilla" : "Modo Excel", EXCEL ? "Solo los datos esenciales" : "Celdas con letras y números, y todas las columnas") + o("tema", "tema", "Cambiar colores", "Ahora: " + NOM_TEMA[Tema.get()])
+    + `<div class="op letra"><span class="iz">${ICO("letra")}<span>Tamaño del texto</span></span><span class="ab"><button type="button" data-z="-1" aria-label="Más chico">A−</button><output>${leerLS("tamano", 100)}%</output><button type="button" data-z="1" aria-label="Más grande">A+</button></span></div><hr>`
     + o("ia", "ia", "Cómo clasifica la IA") + (CFG.yo.rol === "admin" ? o("pruebas", "mas", "Herramientas de prueba…") : ""),
     m => ({abrir: () => $("archivo").click(), reemplazar: abrirReemplazar, imprimir: imprimir, columnas: elegirColumnas, listas: abrirListas, excel: () => modoExcel(!EXCEL), tema: cambiarTema, ia: () => irHoja("modelo"), pruebas: () => $("dPruebas").showModal()})[m]());
+  $("menu").querySelector(".letra").onclick = e => {
+    const b = e.target.closest("[data-z]"); if (!b) return;
+    const i = Math.max(0, Math.min(TAMANOS.length - 1, TAMANOS.indexOf(leerLS("tamano", 100)) + +b.dataset.z));
+    cambiarTamano(TAMANOS[i]); $("menu").querySelector("output").textContent = TAMANOS[i] + "%";
+  };
 };
 function modoExcel(si) {
   guardarLS("modoExcel", EXCEL = si); MARCADOS.clear(); ancla = null;
@@ -1162,7 +1182,7 @@ function nuevoFiltro() { TOCADO = null; TOPE = TANDA; sel.r = 0; ancla = null; V
 function quitarFiltros() { filtros = {}; busqueda = ""; $("buscar").value = ""; nuevoFiltro(); }
 $("bSinFiltro").onclick = quitarFiltros;
 const CHIPS = {"Por revisar": "Por revisar", "Pendiente": "Pendientes", "En proceso": "En proceso", "Atendido": "Atendidos", "Cancelado": "Cancelados"};
-const RAPIDOS = [["fTipo", "tipo", "Todos los tipos", () => CFG.tipos], ["fArea", "area", "Todas las áreas", () => CFG.areas], ["fBucket", "bucket", "Todas las bandejas", () => CFG.buckets.map(b => b.nombre)]];
+const RAPIDOS = [["fTipo", "tipo", "Tipo", () => CFG.tipos], ["fArea", "area", "Área", () => CFG.areas], ["fResp", "asignado_id", "Responsable", responsables]];
 function pintarFiltros() {
   const n = {}; let total = 0;
   for (const f of FILAS) if (pasa(f, "estado")) { n[f.estado] = (n[f.estado] || 0) + 1; total++; }
@@ -1185,9 +1205,9 @@ function descargar(fmt, tablaId, proyectoId, periodo) {
   if (proyectoId) q.set("proyecto", proyectoId);
   else if (tablaId) q.set("tabla", tablaId);
   else if (per === "tabla" && esProyecto()) q.set("proyecto", TABLA.slice(1));
-  else if (per === "tabla" && TABLA !== "todas") q.set("tabla", TABLA);
+  else if (per === "tabla" && typeof TABLA === "number") q.set("tabla", TABLA);
   else q.set("periodo", per === "tabla" ? "todo" : per);
-  if (!tablaId && !proyectoId && !periodo && per === "tabla" && $("soloVisibles").checked && VISTA.length) q.set("ids", VISTA.map(f => f.id).join(","));
+  if (!tablaId && !proyectoId && !periodo && per === "tabla" && ($("soloVisibles").checked || TABLA === "mios") && VISTA.length) q.set("ids", ($("soloVisibles").checked ? VISTA : FILAS.filter(enVista)).map(f => f.id).join(","));
   const a = document.createElement("a"); a.href = `/api/exportar/${fmt}?${q}`; a.download = ""; document.body.append(a); a.click(); a.remove();
   toast("Descargando…");
 }
@@ -1233,8 +1253,6 @@ $("bEntrenar").onclick = async () => { try { await api("/api/modelo/reentrenar",
 const TAMANOS = [85, 100, 115, 130, 150];
 function ponerTamano(z) {
   const i = Math.max(0, TAMANOS.indexOf(z)); document.documentElement.style.setProperty("--z", TAMANOS[i] / 100);
-  $("zMenos").disabled = !i; $("zMas").disabled = i === TAMANOS.length - 1;
-  $("zMenos").onclick = () => cambiarTamano(TAMANOS[i - 1]); $("zMas").onclick = () => cambiarTamano(TAMANOS[i + 1]);
 }
 function cambiarTamano(z) { guardarLS("tamano", z); ponerTamano(z); }
 
@@ -1292,7 +1310,7 @@ document.querySelectorAll("#vistas button").forEach(b => b.onclick = () => irHoj
 const PRI = {Alta: 0, Media: 1, Baja: 2};
 function dibujarHoja(h) {
   const base = FILAS.filter(enVista);
-  const alcance = TABLA === "todas" ? "todas las hojas" : esProyecto() ? `el proyecto «${proyectoActual()?.nombre}»` : `la hoja «${nombreTabla(TABLA)}»`;
+  const alcance = TABLA === "todas" ? "todas las hojas" : TABLA === "mios" ? "lo que te toca" : esProyecto() ? `el proyecto «${proyectoActual()?.nombre}»` : `la hoja «${nombreTabla(TABLA)}»`;
   if (h === "buckets") {
     const abiertos = base.filter(f => !["Atendido", "Cancelado"].includes(f.estado));
     $("hoja-buckets").innerHTML = `<div class="pag"><h2>Bandejas de trabajo</h2>
@@ -1301,7 +1319,7 @@ function dibujarHoja(h) {
         const fs = abiertos.filter(f => f.bucket === b.id).sort((x, y) => PRI[x.prioridad] - PRI[y.prioridad] || y.id - x.id);
         return `<section class="col" style="--c:${COLOR_BK[b.id]}"><header><span>${fs.length}</span><b>${esc(b.nombre)}</b><p>${esc(b.descripcion)}</p></header>
           <div class="tarj">${fs.map(f => `<button class="tj" data-id="${f.id}"><small>#${f.id} · ${esc(f.canal)} · ${esc(f.area)} · <span class="${f.prioridad === "Alta" ? "alta" : ""}">${esc(f.prioridad)}</span></small>
-            <span class="m">${esc(f.mensaje)}</span><small>${esc(f.tipo)} · ${esc(f.estado)}</small></button>`).join("") || '<small style="padding:8px;color:var(--mut)">Sin pendientes</small>'}</div></section>`;
+            <span class="m">${esc(f.mensaje)}</span><small>${esc(f.tipo)} · ${esc(f.estado)} · ${esc(nombreDe(f.asignado_id))}</small></button>`).join("") || '<small style="padding:8px;color:var(--mut)">Sin pendientes</small>'}</div></section>`;
       }).join("")}</div></div>`;
     $("hoja-buckets").querySelectorAll(".tj").forEach(t => t.onclick = () => irA(+t.dataset.id));
   }
@@ -1371,7 +1389,7 @@ async function dibujarModelo() {
   const q = new URLSearchParams(location.search), pedida = +q.get("tabla"), pedidoP = +q.get("proyecto");
   const guardada = leerLS("tabla", null);
   TABLA = PROYECTOS.some(x => x.id === pedidoP) ? "p" + pedidoP : TABLAS.some(t => t.id === pedida) ? pedida
-    : TABLAS.some(t => t.id === guardada) || guardada === "todas" || PROYECTOS.some(x => "p" + x.id === guardada) ? guardada : tablaDeHoy();
+    : TABLAS.some(t => t.id === guardada) || q.get("tabla") === "mios" || PROYECTOS.some(x => "p" + x.id === guardada) ? (q.get("tabla") === "mios" ? "mios" : guardada) : guardada === "mios" ? "mios" : "todas";
   armarColumnas(); sel.c = iCol("mensaje");
   $("app").classList.toggle("con-ficha", FICHA && !EXCEL && !angosta.matches); $("bFicha").setAttribute("aria-pressed", FICHA && !EXCEL);
   await cargar();

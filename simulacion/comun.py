@@ -1,4 +1,7 @@
 """Lo que comparten las pruebas: arrancar el sistema en una carpeta aparte y hablarle como lo haría un usuario."""
+import hashlib
+import hmac
+import json
 import os
 import sqlite3
 import subprocess
@@ -10,7 +13,7 @@ import httpx
 
 AQUI = Path(__file__).resolve().parent
 SALIDA = AQUI / "resultados"
-TOKEN = "token-de-prueba"
+TOKEN, SECRETO = "token-de-prueba", "secreto-de-prueba"
 
 
 class Sistema:
@@ -21,8 +24,8 @@ class Sistema:
         self.carpeta, self.puerto, self.url = carpeta, puerto, f"http://127.0.0.1:{puerto}"
         self.bd = carpeta / "reportes.db"
         self.env = {**os.environ, "APP_DB": str(self.bd), "APP_MODELO": str(carpeta / "modelo.joblib"), "PILOTO": "0", "SEMBRAR": "0",
-                    "APP_TOKEN_ENTRADA": TOKEN, "WHATSAPP_VERIFY_TOKEN": "wa", "APP_CODIGO_INICIAL": "123456",
-                    "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1", **env}
+                    "APP_TOKEN_ENTRADA": TOKEN, "WHATSAPP_VERIFY_TOKEN": "wa", "WHATSAPP_APP_SECRET": SECRETO, "APP_CODIGO_INICIAL": "123456",
+                    "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1", "MALLOC_ARENA_MAX": "2", **env}     # igual que en la nube (render.yaml)
         self.proc, self.arranques = None, []
         carpeta.mkdir(parents=True, exist_ok=True)
 
@@ -67,6 +70,12 @@ class Sistema:
             return [dict(f) for f in cx.execute(q, a).fetchall()]
         finally:
             cx.close()
+
+
+def firmado(datos) -> dict:
+    """Un aviso de WhatsApp tal como lo manda Meta: con su firma. Se usa así: c.post(ruta, **firmado(datos))"""
+    b = datos.encode() if isinstance(datos, str) else json.dumps(datos).encode()
+    return {"content": b, "headers": {"Content-Type": "application/json", "X-Hub-Signature-256": "sha256=" + hmac.new(SECRETO.encode(), b, hashlib.sha256).hexdigest()}}
 
 
 def pct(xs, p):

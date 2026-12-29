@@ -1,0 +1,716 @@
+[
+{
+"texto": "Buenas, el garrafón del segundo piso del H ya está en las últimas",
+"tipo": "Falta garrafón",
+"area": "H",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "no tenemos ni un trago de agua en la expla central",
+"tipo": "Falta garrafón",
+"area": "Explanada Central",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "Soy Leslie, los guardias de puerta 1 piden que les lleven agua",
+"tipo": "Falta garrafón",
+"area": "Puerta 1",
+"persona": "Leslie",
+"prioridad": "Media"
+},
+{
+"texto": "chayo dice que rellenen el dispensador de la explanada h",
+"tipo": "Falta garrafón",
+"area": "Explanada H",
+"persona": "Rosario",
+"prioridad": "Media"
+},
+{
+"texto": "ya vacié el último garrafón, puerta uno",
+"tipo": "Falta garrafón",
+"area": "Puerta 1",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "para el evento de mañana van a hacer falta garrafones en la central",
+"tipo": "Falta garrafón",
+"area": "Explanada Central",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "urge agua en el H, hay mucho calor y están los niños",
+"tipo": "Falta garrafón",
+"area": "H",
+"persona": "Sin especificar",
+"prioridad": "Alta"
+},
+{
+"texto": "Sofi: cuando puedan suban un garrafon al edificio H",
+"tipo": "Falta garrafón",
+"area": "H",
+"persona": "Sofi",
+"prioridad": "Baja"
+},
+{
+"texto": "el agua del enfriador salió turbia, edificio H",
+"tipo": "Falta garrafón",
+"area": "H",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "tienen garrafones llenos? aquí en la explanada del H ya no",
+"tipo": "Falta garrafón",
+"area": "Explanada H",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "Maricela pide que cambien el garrafón, no dice de dónde",
+"tipo": "Falta garrafón",
+"area": "Sin especificar",
+"persona": "Maricela",
+"prioridad": "Media"
+},
+{
+"texto": "se nos secó el bebedero de la puerta 1",
+"tipo": "Falta garrafón",
+"area": "Puerta 1",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "necesito mover 10 sillas del H a la explanada central",
+"tipo": "Traslado",
+"area": "H",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "Rosario: hay que cargar el podio desde puerta 1 y dejarlo en el H",
+"tipo": "Traslado",
+"area": "Puerta 1",
+"persona": "Rosario",
+"prioridad": "Media"
+},
+{
+"texto": "ayúdenme a bajar un archivero del edificio H a la explanada H",
+"tipo": "Traslado",
+"area": "H",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "vino un proveedor con cajas a puerta 1, van para el H",
+"tipo": "Traslado",
+"area": "Puerta 1",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "la señora del bastón necesita que la lleven de la expla central a la puerta 1",
+"tipo": "Traslado",
+"area": "Explanada Central",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "quién me presta el diablito para llevar el refri de la torre H a puerta 1",
+"tipo": "Traslado",
+"area": "H",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "Les: urge que pasen las vallas de la explanada H a la central, ya llega la gente",
+"tipo": "Traslado",
+"area": "Explanada H",
+"persona": "Leslie",
+"prioridad": "Alta"
+},
+{
+"texto": "se necesitan dos personas para cargar un piano de la central al H",
+"tipo": "Traslado",
+"area": "Explanada Central",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "cuando tengan tiempo devuelvan los tablones de la puerta 1 al H",
+"tipo": "Traslado",
+"area": "Puerta 1",
+"persona": "Sin especificar",
+"prioridad": "Baja"
+},
+{
+"texto": "hay que entregar estos sobres del H en puerta 1",
+"tipo": "Traslado",
+"area": "H",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "Sofía necesita que muevan su escritorio, del H a la explanada H",
+"tipo": "Traslado",
+"area": "H",
+"persona": "Sofi",
+"prioridad": "Media"
+},
+{
+"texto": "trasladar equipo de cómputo de expla H a edificio H",
+"tipo": "Traslado",
+"area": "Explanada H",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "el viernes hay kermés en la explanada central, ocupamos mesas y toldos",
+"tipo": "Evento",
+"area": "Explanada Central",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "Maricela avisa que se adelanta la ceremonia en la explanada H",
+"tipo": "Evento",
+"area": "Explanada H",
+"persona": "Maricela",
+"prioridad": "Media"
+},
+{
+"texto": "no hay quien ponga el sonido para la función en la central",
+"tipo": "Evento",
+"area": "Explanada Central",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "ya empezó el evento en la explanada H y no hay sillas, urge",
+"tipo": "Evento",
+"area": "Explanada H",
+"persona": "Sin especificar",
+"prioridad": "Alta"
+},
+{
+"texto": "Buen día, reservamos la explanada central para la muestra gastronómica, faltan manteles",
+"tipo": "Evento",
+"area": "Explanada Central",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "el proyector del curso en el H no lo han instalado",
+"tipo": "Evento",
+"area": "H",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "recojan las sillas del festival en la expla central",
+"tipo": "Evento",
+"area": "Explanada Central",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "van a tocar los mariachis en puerta 1, necesitan corriente y micrófono",
+"tipo": "Evento",
+"area": "Puerta 1",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "Leslie: 150 personas para la asamblea en el H, confirmen montaje",
+"tipo": "Evento",
+"area": "H",
+"persona": "Leslie",
+"prioridad": "Media"
+},
+{
+"texto": "cuando se pueda pasen el plano del templete para la posada",
+"tipo": "Evento",
+"area": "Sin especificar",
+"persona": "Sin especificar",
+"prioridad": "Baja"
+},
+{
+"texto": "la rueda de prensa cambió a la explanada H",
+"tipo": "Evento",
+"area": "Explanada H",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "hay que poner lona y tarima en la explanada principal para el desfile",
+"tipo": "Evento",
+"area": "Explanada Central",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "Chayo: el piso de puerta 1 está lleno de lodo",
+"tipo": "Limpieza",
+"area": "Puerta 1",
+"persona": "Rosario",
+"prioridad": "Media"
+},
+{
+"texto": "los sanitarios del H no tienen papel",
+"tipo": "Limpieza",
+"area": "H",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "huele a podrido en la explanada H",
+"tipo": "Limpieza",
+"area": "Explanada H",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "se rompió un frasco de salsa en la central, manden a alguien con trapeador",
+"tipo": "Limpieza",
+"area": "Explanada Central",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "hay hojas y tierra por toda la expla central",
+"tipo": "Limpieza",
+"area": "Explanada Central",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "botes de basura a reventar en puerta 1",
+"tipo": "Limpieza",
+"area": "Puerta 1",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "Sofi dice que nadie ha barrido el H",
+"tipo": "Limpieza",
+"area": "H",
+"persona": "Sofi",
+"prioridad": "Media"
+},
+{
+"texto": "regaron cloro en las escaleras del H y ya se cayó alguien, urge",
+"tipo": "Limpieza",
+"area": "H",
+"persona": "Sin especificar",
+"prioridad": "Alta"
+},
+{
+"texto": "no hay toallas de papel ni jabón en el baño de la explanada H",
+"tipo": "Limpieza",
+"area": "Explanada H",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "sin prisa, laven las ventanas del edificio H",
+"tipo": "Limpieza",
+"area": "H",
+"persona": "Sin especificar",
+"prioridad": "Baja"
+},
+{
+"texto": "hay popó de perro en la puerta 1",
+"tipo": "Limpieza",
+"area": "Puerta 1",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "las bancas de la central están llenas de chicle",
+"tipo": "Limpieza",
+"area": "Explanada Central",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "Maricela: se hizo un charco apestoso junto a puerta uno",
+"tipo": "Limpieza",
+"area": "Puerta 1",
+"persona": "Maricela",
+"prioridad": "Media"
+},
+{
+"texto": "quedó un batidero de comida después de la kermés en la central",
+"tipo": "Limpieza",
+"area": "Explanada Central",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "se tronó el tubo del baño del H y se está inundando",
+"tipo": "Mantenimiento",
+"area": "H",
+"persona": "Sin especificar",
+"prioridad": "Alta"
+},
+{
+"texto": "no hay luz en la explanada central desde anoche",
+"tipo": "Mantenimiento",
+"area": "Explanada Central",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "Leslie: la puerta del salón se atoró en el H",
+"tipo": "Mantenimiento",
+"area": "H",
+"persona": "Leslie",
+"prioridad": "Media"
+},
+{
+"texto": "el aire del edificio H congela, no se puede apagar",
+"tipo": "Mantenimiento",
+"area": "H",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "se desconchó la pared de la puerta 1",
+"tipo": "Mantenimiento",
+"area": "Puerta 1",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "el excusado del H está tapado",
+"tipo": "Mantenimiento",
+"area": "H",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "una lámpara se está cayendo en la explanada H, está peligroso",
+"tipo": "Mantenimiento",
+"area": "Explanada H",
+"persona": "Sin especificar",
+"prioridad": "Alta"
+},
+{
+"texto": "sale chispa de un enchufe en puerta 1",
+"tipo": "Mantenimiento",
+"area": "Puerta 1",
+"persona": "Sin especificar",
+"prioridad": "Alta"
+},
+{
+"texto": "Rosario reporta que no sirve el timbre de la puerta 1",
+"tipo": "Mantenimiento",
+"area": "Puerta 1",
+"persona": "Rosario",
+"prioridad": "Media"
+},
+{
+"texto": "cuando puedan aceiten la reja de puerta 1, rechina",
+"tipo": "Mantenimiento",
+"area": "Puerta 1",
+"persona": "Sin especificar",
+"prioridad": "Baja"
+},
+{
+"texto": "el elevador del H se queda trabado",
+"tipo": "Mantenimiento",
+"area": "H",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "hay un hoyo en el piso de la expla central",
+"tipo": "Mantenimiento",
+"area": "Explanada Central",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "se filtra agua por la ventana del H cuando llueve",
+"tipo": "Mantenimiento",
+"area": "H",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "la llave del bebedero de la central no cierra",
+"tipo": "Mantenimiento",
+"area": "Explanada Central",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "se quemó el motor de la bomba en el H",
+"tipo": "Mantenimiento",
+"area": "H",
+"persona": "Sin especificar",
+"prioridad": "Alta"
+},
+{
+"texto": "cambien las chapas del H por favor",
+"tipo": "Mantenimiento",
+"area": "H",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "hay dos señores aventándose en puerta 1, vengan",
+"tipo": "Seguridad",
+"area": "Puerta 1",
+"persona": "Sin especificar",
+"prioridad": "Alta"
+},
+{
+"texto": "Sofi: un muchacho se desmayó en la explanada central",
+"tipo": "Seguridad",
+"area": "Explanada Central",
+"persona": "Sofi",
+"prioridad": "Alta"
+},
+{
+"texto": "alguien se brincó la reja de la explanada H",
+"tipo": "Seguridad",
+"area": "Explanada H",
+"persona": "Sin especificar",
+"prioridad": "Alta"
+},
+{
+"texto": "un tipo raro lleva una hora dando vueltas en el H",
+"tipo": "Seguridad",
+"area": "H",
+"persona": "Sin especificar",
+"prioridad": "Alta"
+},
+{
+"texto": "le arrebataron la bolsa a una señora en la puerta 1",
+"tipo": "Seguridad",
+"area": "Puerta 1",
+"persona": "Sin especificar",
+"prioridad": "Alta"
+},
+{
+"texto": "hay un perro correteando gente en la central",
+"tipo": "Seguridad",
+"area": "Explanada Central",
+"persona": "Sin especificar",
+"prioridad": "Alta"
+},
+{
+"texto": "encontramos la bodega del H con el candado roto",
+"tipo": "Seguridad",
+"area": "H",
+"persona": "Sin especificar",
+"prioridad": "Alta"
+},
+{
+"texto": "se cayó una niña y le sale sangre, explanada H",
+"tipo": "Seguridad",
+"area": "Explanada H",
+"persona": "Sin especificar",
+"prioridad": "Alta"
+},
+{
+"texto": "un hombre tomado no quiere salirse de la expla central",
+"tipo": "Seguridad",
+"area": "Explanada Central",
+"persona": "Sin especificar",
+"prioridad": "Alta"
+},
+{
+"texto": "Leslie avisa que hay una mochila sola con cables en puerta 1",
+"tipo": "Seguridad",
+"area": "Puerta 1",
+"persona": "Leslie",
+"prioridad": "Alta"
+},
+{
+"texto": "hay un niño llorando, no encuentra a su mamá, explanada central",
+"tipo": "Seguridad",
+"area": "Explanada Central",
+"persona": "Sin especificar",
+"prioridad": "Alta"
+},
+{
+"texto": "están grafiteando la barda de puerta 1",
+"tipo": "Seguridad",
+"area": "Puerta 1",
+"persona": "Sin especificar",
+"prioridad": "Alta"
+},
+{
+"texto": "perdí mis lentes en el H, si alguien los ve me avisa",
+"tipo": "Objeto perdido",
+"area": "H",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "Maricela encontró un celular en la explanada H",
+"tipo": "Objeto perdido",
+"area": "Explanada H",
+"persona": "Maricela",
+"prioridad": "Media"
+},
+{
+"texto": "se me olvidó la sombrilla en puerta 1",
+"tipo": "Objeto perdido",
+"area": "Puerta 1",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "tengo una cartera café que recogí en la central",
+"tipo": "Objeto perdido",
+"area": "Explanada Central",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "alguien dejó olvidado su saco en el H",
+"tipo": "Objeto perdido",
+"area": "H",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "de quién son las llaves con llavero rojo de la expla H?",
+"tipo": "Objeto perdido",
+"area": "Explanada H",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "extravié mi credencial, creo que en la explanada central",
+"tipo": "Objeto perdido",
+"area": "Explanada Central",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "un visitante pregunta por su cámara, la dejó en puerta 1",
+"tipo": "Objeto perdido",
+"area": "Puerta 1",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "Chayo tiene una chamarra que quedó en la explanada H",
+"tipo": "Objeto perdido",
+"area": "Explanada H",
+"persona": "Rosario",
+"prioridad": "Media"
+},
+{
+"texto": "no aparece mi memoria usb, la usé en el H",
+"tipo": "Objeto perdido",
+"area": "H",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "hola, quién lleva lo de vacaciones?",
+"tipo": "Otro",
+"area": "Sin especificar",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "jajajaja",
+"tipo": "Otro",
+"area": "Sin especificar",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "ok gracias, ya vi",
+"tipo": "Otro",
+"area": "Sin especificar",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "Tu paquete no pudo ser entregado, entra a este enlace",
+"tipo": "Otro",
+"area": "Sin especificar",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "mándame tu ubicación",
+"tipo": "Otro",
+"area": "Sin especificar",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "ya llegaron los de la comida?",
+"tipo": "Otro",
+"area": "Sin especificar",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "disculpen, mensaje equivocado",
+"tipo": "Otro",
+"area": "Sin especificar",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "mañana llego tarde",
+"tipo": "Otro",
+"area": "Sin especificar",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "en qué quedó mi solicitud?",
+"tipo": "Otro",
+"area": "Sin especificar",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "feliz cumpleaños Rosario!!",
+"tipo": "Otro",
+"area": "Sin especificar",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "se terminó el agua para tomar en la cocineta",
+"tipo": "Falta garrafón",
+"area": "Sin especificar",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "no prende la computadora de la sala de juntas",
+"tipo": "Mantenimiento",
+"area": "Sin especificar",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "limpien el comedor por favor",
+"tipo": "Limpieza",
+"area": "Sin especificar",
+"persona": "Sin especificar",
+"prioridad": "Media"
+},
+{
+"texto": "soy Gabriel, dejé mi gorra en el gimnasio",
+"tipo": "Objeto perdido",
+"area": "Sin especificar",
+"persona": "Sin especificar",
+"prioridad": "Media"
+}
+]

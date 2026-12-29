@@ -1,10 +1,10 @@
 # Progreso del proyecto
 
-Última actualización: 28 de diciembre de 2026
+Última actualización: 29 de diciembre de 2026
 
 ## En una frase
 
-El sistema de reportes está construido y probado, y su demostración ya se puede ver en internet. Un entorno de prueba con dos semanas de trabajo encontró fallas que hay que corregir antes de usarlo con datos reales.
+El sistema está construido, probado y corregido: los 21 problemas medibles que encontró el entorno de prueba ya no aparecen. Ahora asigna cada reporte a una persona, y su demostración se puede ver en internet. Falta publicarlo y probarlo con mensajes reales.
 
 ## Dónde verlo
 
@@ -12,14 +12,18 @@ El sistema de reportes está construido y probado, y su demostración ya se pued
 |---|---|---|
 | **Demostración** (datos inventados) | https://alanhgguerrero-cyber.github.io/base-de-datos-/ | ✅ Publicada |
 | **Sistema en tu computadora** | Doble clic en `app/Iniciar en Windows.bat` | ✅ Listo |
-| **Entorno de prueba** (437 reportes) | Botón *Ver con dos semanas de trabajo* en la demostración, o doble clic en `simulacion/Iniciar entorno de prueba.bat` | ✅ Listo |
+| **Entorno de prueba** (438 reportes) | Botón *Ver con dos semanas de trabajo* en la demostración, o doble clic en `simulacion/Iniciar entorno de prueba.bat` | ✅ Listo |
 | **Sistema en la nube** (Render) | Se configura con `render.yaml` | ⏳ Preparado, sin publicar |
 
 **La demostración no es el sistema real.** Clasifica con reglas sencillas en vez de la red neuronal, no genera PDF ni Word, y lo que cambia cada visitante se queda solo en su navegador.
 
 ## Lo que ya funciona
 
-- **Clasificación automática:** una red neuronal asigna tipo, área, persona y prioridad a cada mensaje, y aprende de las correcciones del equipo.
+- **Clasificación automática:** una red neuronal reconoce tipo, persona y prioridad; el lugar se busca escrito en el mensaje. Si duda, pregunta. Aprende de las correcciones del equipo.
+- **Asignación automática:** cada reporte llega a quien atiende ese tipo, está de turno y tiene menos pendientes. Si alguien falta o nadie empieza una urgencia, se la pasa a otra persona.
+- **Apartado de Asignación:** muestra a cada persona con sus reportes; se cambian arrastrando.
+- **Compartir:** un reporte se envía a otras cuentas, con nota y permiso para verlo o cambiarlo, o como texto para WhatsApp.
+- **Solución:** al terminar se anota qué se hizo.
 - **Seguimiento:** cada reporte pasa de pendiente a en proceso y a atendido, y se avisa cuando ya pasó su tiempo.
 - **Dos formas de trabajar:** una pantalla sencilla con formulario y una lista completa, rediseñada para quien no usa Excel: botones con nombre, colores por estado y un panel con el detalle. El modo Excel sigue disponible en *Más*.
 - **Llenado rápido:** en tipo, área, persona y demás casillas se escriben las primeras letras y **Tab** completa la palabra y pasa a la siguiente.
@@ -28,31 +32,36 @@ El sistema de reportes está construido y probado, y su demostración ya se pued
 - **Cuentas:** cada persona tiene sus propias hojas; todos las ven y solo su dueño las edita.
 - **Proyectos:** juntan varias hojas en una sola tabla.
 - **Archivos:** descargas en Excel, PDF, Word, CSV y JSON con la fecha en el nombre. Un Excel descargado se puede arrastrar para continuar.
-- **Trabajo automático:** respaldo diario, informe a las 20:00 y una tabla nueva cada día.
+- **Trabajo automático:** respaldo cada hora si algo cambió, informe a las 20:00 y una tabla nueva cada día.
 - **Apariencia:** temas claro y oscuro, animaciones y versión para celular.
 
 ## Qué se ha comprobado
 
-- **70 pruebas automáticas** aprobadas.
-- **Red neuronal:** en su examen de 20 mensajes acierta 95% en el tipo, pero en el entorno de prueba, con mensajes redactados de otra manera, **solo 50%**. Aprender de correcciones le sirve para frases repetidas, no para las nuevas.
-- **Entorno de prueba:** 420 mensajes en dos semanas simuladas. Registra en centésimas de segundo y no perdió nada de lo confirmado en 6 cortes de luz. Encontró 25 cosas por mejorar, 5 de ellas graves.
-- **Prueba con los límites de Render** (512 MB de memoria): arranca, y los datos y las cuentas se conservan al reiniciar. Con 300 mensajes de golpe llegó a entre 509 y 524 MB: conviene un plan con 1 GB.
-- **Demostración:** probada en tamaño de computadora y de celular, sin errores.
+- **116 pruebas automáticas** aprobadas.
+- **Dos semanas simuladas** (420 mensajes, once personas), repetidas tres veces con el equipo completo, con una falta diaria y con dos:
+
+| Urgencias resueltas en una hora | Versión anterior | Versión de ahora |
+|---|---|---|
+| Vienen las 11 personas | 32% | 54% |
+| Falta una cada día | 33% | 56% |
+| Faltan dos cada día | 24% | 47% |
+
+- **La IA, con frases que nunca vio:** acierta el tipo 80% (antes 47%), reconoce 78% de las urgencias (antes 38%) y da 4% de falsas alarmas (antes 12%). Son frases inventadas; con las reales puede salir distinto.
+- **Revisión a mano:** la necesita 35% de los reportes (antes 94%).
+- **Cortes de luz:** 6 seguidos sin perder nada de lo confirmado.
+- **Demostración:** probada en computadora y celular, sin errores.
+
+Los tiempos dependen de cómo se imaginó al equipo: sirven para comparar versiones, no para prometer resultados.
 
 ## Lo que falta
 
-1. **Corregir lo que encontró el entorno de prueba**, antes de publicar:
-   - respuestas mezcladas cuando varias personas usan el sistema en el mismo instante;
-   - fotos y audios de WhatsApp que no se registran;
-   - un carácter invisible que impide descargar el Excel;
-   - mensajes repetidos que crean varios reportes;
-   - informe diario sin lo que llega después de las 20:00;
-   - urgencias que la IA no reconoce y clasificación del tipo.
-2. **Publicar en Render.** Requiere una cuenta y una tarjeta. Pasos en [`app/README.md`](app/README.md#ponerlo-en-la-nube-render).
-3. **Crear la cuenta de administrador** y agregar al equipo.
-4. **Completar las listas** de áreas, personas y tipos de reporte (ya se puede desde la pantalla), y probar con mensajes reales.
-5. **Conectar Gmail y WhatsApp.** El sistema ya puede recibir sus mensajes; falta enlazar las cuentas.
-6. **Decidir si el repositorio sigue público** o vuelve a ser privado, con la demostración en uno aparte.
+1. **Publicar en Render.** Requiere una cuenta y una tarjeta. Pasos en [`app/README.md`](app/README.md#ponerlo-en-la-nube-render).
+2. **Crear la cuenta de administrador,** agregar al equipo e indicar de cada persona qué atiende y en qué turno. De eso depende la asignación.
+3. **Completar las listas** de áreas, personas y tipos de reporte (se puede desde la pantalla).
+4. **Juntar unos 100 mensajes reales,** con los nombres cambiados. Es lo que más mejoraría la IA: todavía se le escapan urgencias escritas con palabras que no conoce.
+5. **Conectar Gmail y WhatsApp.** El sistema ya puede recibir sus mensajes; falta enlazar las cuentas. WhatsApp necesita la clave secreta de la app de Meta (`WHATSAPP_APP_SECRET`).
+6. **Decidir quién cubre noches y domingos:** son las urgencias más lentas.
+7. **Decidir si el repositorio sigue público** o vuelve a ser privado, con la demostración en uno aparte.
 
 **Para después:** entrar con la cuenta institucional (programado, sin probar con una cuenta real) y registrar llamadas telefónicas (sin empezar).
 
@@ -60,7 +69,7 @@ El sistema de reportes está construido y probado, y su demostración ya se pued
 
 | Tema | Decisión |
 |---|---|
-| Quién edita | Todos ven todas las hojas; solo el dueño edita la suya |
+| Quién edita | Todos ven todas las hojas; edita el dueño, el responsable del reporte y con quien se compartió |
 | Reportes automáticos | Llegan a una hoja compartida del área |
 | Proyectos | Son una vista combinada; las hojas originales siguen separadas |
 | Nube | Render en plan de pago, porque el gratuito no conserva los datos |

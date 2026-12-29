@@ -23,6 +23,7 @@ from openpyxl.worksheet.table import Table, TableStyleInfo
 
 from . import analitica
 from .automata import ESTADOS, EVENTO_NOMBRE, TRANSICIONES
+from .db import limpiar
 from .catalogos import (AREAS, BUCKETS, CANALES, NOMBRE_BUCKET, PERSONAS, PRIORIDADES,
                         TIEMPO_OBJETIVO_MIN, TIPOS, UMBRAL_CONFIANZA)
 
@@ -43,6 +44,7 @@ REP = [
     ("canal", "Canal", 11, None), ("remitente", "Remitente", 20, None), ("mensaje", "Mensaje original", 48, None),
     ("tipo", "Tipo de reporte", 16, None), ("area", "Área", 17, None), ("persona", "Persona", 14, None),
     ("prioridad", "Prioridad", 10, None), ("bucket", "Bandeja", 16, None), ("estado", "Estado", 12, None),
+    ("asignado", "Responsable", 16, None), ("solucion", "Solución", 30, None),
     ("revisar", "Revisar", 9, None), ("confianza", "Confianza IA", 11, "0%"), ("corregido", "Revisado por el equipo", 12, None),
     ("inicio_atencion", "Inicio de atención", 17, "dd/mm/yyyy hh:mm"), ("atendido_en", "Atendido en", 17, "dd/mm/yyyy hh:mm"),
     ("min_para_iniciar", "Minutos para iniciar", 11, "0"), ("min_para_resolver", "Minutos para resolver", 11, "0"),
@@ -82,7 +84,26 @@ def _valor(f, k):
     if k in ("min_para_iniciar", "min_para_resolver"):
         v = f.get(k)
         return round(v) if v is not None else None
-    return f.get(k)
+    v = f.get(k)
+    return limpiar(v) if isinstance(v, str) else v
+
+
+class _Pintor:
+    """Escribe celdas con el estilo de su columna. Crear un estilo por celda hacía que 30,000 reportes tardaran un minuto."""
+    def __init__(self, ws):
+        self.ws, self.estilos = ws, {}
+
+    def poner(self, fila, col, valor, clave, **estilo):
+        c = self.ws.cell(row=fila, column=col)
+        c.value = valor
+        if isinstance(valor, str):
+            c.data_type = "s"                     # un mensaje que empieza con «=» es texto, no una fórmula
+        if clave not in self.estilos:
+            for k, v in estilo.items():
+                setattr(c, k, v)
+            self.estilos[clave] = c._style
+        c._style = self.estilos[clave]
+        return c
 
 
 def crear(filas, historial, periodo="todo", metricas=None, desde=None, hasta=None, titulo=None) -> bytes:
@@ -100,13 +121,11 @@ def crear(filas, historial, periodo="todo", metricas=None, desde=None, hasta=Non
     ws = wb.create_sheet("Reportes")
     _cabecera(ws, 1, [t for _, t, _, _ in REP])
     ws.row_dimensions[1].height = 42
+    pin = _Pintor(ws)
     for i, f in enumerate(filas, 2):
         for j, (k, _, _, fmt) in enumerate(REP, 1):
-            c = ws.cell(row=i, column=j, value=_valor(f, k))
-            c.font = fN()
-            c.alignment = Alignment(vertical="top", wrap_text=(k == "mensaje"))
-            if fmt:
-                c.number_format = fmt
+            pin.poner(i, j, _valor(f, k), k, font=fN(), alignment=Alignment(vertical="top", wrap_text=k in ("mensaje", "solucion")),
+                      number_format=fmt or "General")
     for j, (_, _, w, _) in enumerate(REP, 1):
         ws.column_dimensions[get_column_letter(j)].width = w
     ult = get_column_letter(len(REP))
@@ -285,25 +304,18 @@ def crear(filas, historial, periodo="todo", metricas=None, desde=None, hasta=Non
     wp["A1"] = f"Pendientes por atender ({len(abiertos)}) · {datetime.now():%d/%m/%Y %H:%M}"
     wp["A1"].font = fN(bold=True, size=14, color=VERDE_OSC)
     cols_p = [("id", "ID", 6), ("recibido", "Recibido", 15), ("espera", "Esperando", 11), ("prioridad", "Prioridad", 10),
-              ("tipo", "Tipo", 15), ("area", "Área", 16), ("persona", "Reportó", 12), ("mensaje", "Mensaje", 52),
+              ("tipo", "Tipo", 15), ("area", "Área", 16), ("persona", "Reportó", 12), ("asignado", "Responsable", 15), ("mensaje", "Mensaje", 52),
               ("estado", "Estado", 12), ("a_tiempo", "Situación", 11)]
     _cabecera(wp, 3, [t for _, t, _ in cols_p])
+    pin = _Pintor(wp)
     for i, f in enumerate(abiertos, 4):
         vals = {**f, "recibido": _dt(f["fecha"]), "espera": analitica.minutos_a_texto(f.get("espera_min"))}
         for j, (k, _, _) in enumerate(cols_p, 1):
-            c = wp.cell(row=i, column=j, value=vals.get(k))
-            c.font, c.border = fN(), BORDE
-            c.alignment = Alignment(vertical="top", wrap_text=k == "mensaje")
-            if k == "recibido":
-                c.number_format = "dd/mm/yyyy hh:mm"
-        if f.get("vencido"):
-            for j in range(1, len(cols_p) + 1):
-                wp.cell(row=i, column=j).fill = ROJO_SUAVE
-        elif f["estado"] == "Por revisar":
-            for j in range(1, len(cols_p) + 1):
-                wp.cell(row=i, column=j).fill = NARANJA
-        if f["prioridad"] == "Alta":
-            wp.cell(row=i, column=4).font = fN(bold=True, color="C00000")
+            v, alta = vals.get(k), k == "prioridad" and f["prioridad"] == "Alta"
+            fondo = ROJO_SUAVE if f.get("vencido") else NARANJA if f["estado"] == "Por revisar" else PatternFill()
+            pin.poner(i, j, limpiar(v) if isinstance(v, str) else v, (k, alta, fondo.start_color.rgb), font=fN(bold=True, color="C00000") if alta else fN(),
+                      border=BORDE, alignment=Alignment(vertical="top", wrap_text=k == "mensaje"), fill=fondo,
+                      number_format="dd/mm/yyyy hh:mm" if k == "recibido" else "General")
     if not abiertos:
         wp["A4"] = "No hay pendientes. ¡Todo atendido!"
         wp["A4"].font = fN(italic=True)
@@ -317,18 +329,17 @@ def crear(filas, historial, periodo="todo", metricas=None, desde=None, hasta=Non
 
     # ================= Historial =================
     wh = wb.create_sheet("Historial")
-    _cabecera(wh, 1, ["Reporte", "Fecha y hora", "De", "A", "Acción", "Hecho por"])
+    _cabecera(wh, 1, ["Reporte", "Fecha y hora", "De", "A", "Acción", "Hecho por", "Nota"])
+    pin = _Pintor(wh)
     for i, h in enumerate(hist, 2):
         vals = [h["reporte_id"], _dt(h["fecha"]), h["origen"] or "(nuevo)", h["destino"],
-                "Llegó el mensaje" if h["evento"] == "ingreso" else EVENTO_NOMBRE.get(h["evento"], h["evento"]), h["usuario"]]
+                "Llegó el mensaje" if h["evento"] == "ingreso" else EVENTO_NOMBRE.get(h["evento"], h["evento"]), h["usuario"], h.get("nota") or ""]
         for j, v in enumerate(vals, 1):
-            c = wh.cell(row=i, column=j, value=v)
-            c.font = fN()
-        wh.cell(row=i, column=2).number_format = "dd/mm/yyyy hh:mm:ss"
-    for j, w in enumerate([9, 19, 13, 13, 24, 12], 1):
+            pin.poner(i, j, limpiar(v) if isinstance(v, str) else v, j, font=fN(), number_format="dd/mm/yyyy hh:mm:ss" if j == 2 else "General")
+    for j, w in enumerate([9, 19, 13, 13, 24, 16, 60], 1):
         wh.column_dimensions[get_column_letter(j)].width = w
     if hist:
-        t = Table(displayName="TablaHistorial", ref=f"A1:F{len(hist) + 1}")
+        t = Table(displayName="TablaHistorial", ref=f"A1:G{len(hist) + 1}")
         t.tableStyleInfo = TableStyleInfo(name="TableStyleLight9", showRowStripes=True)
         wh.add_table(t)
     wh.freeze_panes = "A2"
@@ -380,16 +391,16 @@ def crear(filas, historial, periodo="todo", metricas=None, desde=None, hasta=Non
     wi = wb.create_sheet("Acerca de la IA")
     wi.sheet_view.showGridLines = False
     m = metricas or {}
-    ps, pe = m.get("prueba_sintetica", {}), m.get("prueba_externa", {})
+    ps, pe = m.get("prueba_sintetica", {}), m.get("examen") or m.get("prueba_externa", {})
     nom = {"tipo": "Tipo", "area": "Área", "persona": "Persona", "prioridad": "Prioridad"}
     lineas_ia = [
         ("Cómo se clasificó cada reporte", None),
         ("Una red neuronal (perceptrón multicapa) lee cada mensaje y decide tipo, área, persona y prioridad.", 0),
-        (f"Si su confianza queda por debajo de {round(UMBRAL_CONFIANZA * 100)}%, o falta el área o la persona, "
+        (f"Si su confianza queda por debajo de {round(UMBRAL_CONFIANZA * 100)}%, o no se entiende el tipo o el lugar, "
          "el reporte queda «Por revisar» para que una persona lo confirme.", 0),
         ("La IA solo clasifica: todos los números de este archivo se calculan con fórmulas sobre los datos.", 0),
         ("", 0),
-        (f"Red entrenada el {m.get('entrenado', '—')} con {m.get('ejemplos_sinteticos', 0)} mensajes sintéticos "
+        (f"Red entrenada el {m.get('entrenado', '—')} con {m.get('ejemplos_sinteticos', 0)} mensajes generados "
          f"y {m.get('correcciones_humanas', 0)} correcciones del equipo.", 0),
     ]
     r = 1
@@ -398,7 +409,7 @@ def crear(filas, historial, periodo="todo", metricas=None, desde=None, hasta=Non
         c.font = fN(bold=True, size=13, color=VERDE_OSC) if r == 1 else fN()
         r += 1
     r += 1
-    _cabecera(wi, r, ["Campo", "Exactitud en prueba sintética", "Exactitud en mensajes escritos a mano"])
+    _cabecera(wi, r, ["Dato", "Aciertos con mensajes generados", "Aciertos en el examen escrito a mano"])
     for k, t in nom.items():
         r += 1
         wi.cell(row=r, column=1, value=t).font = fN()

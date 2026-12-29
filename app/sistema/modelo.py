@@ -21,6 +21,7 @@ import os
 import re
 import time
 import unicodedata
+from collections import Counter
 from pathlib import Path
 
 import joblib
@@ -30,14 +31,17 @@ from sklearn.model_selection import train_test_split
 from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import FeatureUnion
 
-from . import sintetico
+from . import palabras, sintetico
 from .catalogos import CAMPOS_IA, UMBRAL_CONFIANZA
 
 RAIZ = Path(__file__).resolve().parent.parent
 RUTA_BASE = RAIZ / "datos" / "modelo.joblib"                    # el que viene con el programa
 RUTA_MODELO = Path(os.getenv("APP_MODELO", RUTA_BASE))          # el reentrenado (en la nube: disco persistente)
 RUTA_EJEMPLOS = RAIZ / "datos" / "ejemplos_manuales.json"   # 20 mensajes escritos a mano (prueba externa)
-PESO_CORRECCION = 8                              # cada corrección humana cuenta como 8 ejemplos
+RUTA_EXAMEN = RAIZ / "datos" / "examen.json"     # mensajes variados con su respuesta: decide si una red nueva es mejor
+PESO_CORRECCION = 4                              # cada corrección humana cuenta hasta como 4 ejemplos (ver _pesar)
+PESO_PISTA = 1.6                                 # cuánto empuja cada palabra propia de un tipo (ver palabras.py)
+VOCABULARIO = 3                                  # súbelo al cambiar sintetico.py: las redes guardadas antes se vuelven a entrenar
 
 
 def normalizar(t: str) -> str:
@@ -61,6 +65,23 @@ def _red():
                          early_stopping=True, n_iter_no_change=4, random_state=7)
 
 
+def _pesar(correcciones: list[dict]) -> list[dict]:
+    """Repite cada corrección para que cuente, pero sin que un tipo pese de más: si el equipo corrigió 40 de Mantenimiento
+    y 4 de Limpieza, la red no debe creer que casi todo es Mantenimiento."""
+    n = Counter(c["tipo"] for c in correcciones)
+    medio = sorted(n.values())[len(n) // 2] if n else 0
+    return [c for c in correcciones for _ in range(max(1, round(PESO_CORRECCION * min(1, medio / n[c["tipo"]]))))]
+
+
+def _aligerar(red):
+    """Deja solo lo que hace falta para predecir: al entrenar, la red guarda varias copias de sus pesos."""
+    red.coefs_ = [w.astype(np.float32) for w in red.coefs_]          # la mitad de tamaño, misma exactitud
+    red.intercepts_ = [b.astype(np.float32) for b in red.intercepts_]
+    for estado in ("_optimizer", "_best_coefs", "_best_intercepts"):
+        if hasattr(red, estado):
+            delattr(red, estado)
+
+
 class Clasificador:
     def __init__(self):
         self.vec = None
@@ -71,7 +92,7 @@ class Clasificador:
     def entrenar(self, filas: list[dict], correcciones: list[dict] | None = None) -> dict:
         t0 = time.time()
         correcciones = correcciones or []
-        datos = filas + [c for c in correcciones for _ in range(PESO_CORRECCION)]
+        datos = filas + _pesar(correcciones)
         textos = [normalizar(f["texto"]) for f in datos]
         idx = np.arange(len(datos))
         tr, te = train_test_split(idx, test_size=0.15, random_state=7)
@@ -83,9 +104,12 @@ class Clasificador:
         for campo in CAMPOS_IA:
             y = np.array([f[campo] for f in datos])
             red = _red().fit(X[tr], y[tr])
+            _aligerar(red)
             self.redes[campo] = red
             met["prueba_sintetica"][campo] = round(float((red.predict(X[te]) == y[te]).mean()), 3)
         met["prueba_externa"] = self.evaluar_ejemplos()
+        met["examen"] = self.examinar()
+        met["vocabulario"] = VOCABULARIO
         met["segundos"] = round(time.time() - t0, 1)
         met["entrenado"] = time.strftime("%Y-%m-%d %H:%M")
         self.metricas = met
@@ -110,12 +134,27 @@ class Clasificador:
         res["fallos"] = fallos
         return res
 
+    def examinar(self) -> dict:
+        """Aciertos por dato en datos/examen.json. Es la vara con la que el piloto acepta o rechaza una red nueva."""
+        if not RUTA_EXAMEN.exists():
+            return {}
+        ej = json.loads(RUTA_EXAMEN.read_text(encoding="utf-8"))
+        ps = [self.predecir(e["texto"]) for e in ej]
+        return {**{c: round(sum(p[c]["valor"] == e[c] for p, e in zip(ps, ej)) / len(ej), 3) for c in ("tipo", "area", "persona")}, "n": len(ej)}
+
+    @property
+    def desactualizada(self) -> bool:
+        return self.metricas.get("vocabulario", 1) < VOCABULARIO
+
     # ---------- predicción ----------
     def predecir(self, texto: str) -> dict:
         X = self.vec.transform([normalizar(texto)])
         out = {}
         for campo, red in self.redes.items():
             p = red.predict_proba(X)[0]
+            if campo == "tipo" and (n := palabras.pistas(texto)):
+                p = p * np.exp([PESO_PISTA * min(3, n.get(str(k), 0)) for k in red.classes_])
+                p = p / p.sum()
             i = int(p.argmax())
             orden = p.argsort()[::-1][:3]
             out[campo] = {"valor": str(red.classes_[i]), "confianza": float(p[i]),
@@ -140,12 +179,6 @@ class Clasificador:
         for _, t in self.vec.transformer_list:   # scikit-learn guarda todo lo descartado: no se necesita
             if hasattr(t, "stop_words_"):
                 t.stop_words_ = None
-        for red in self.redes.values():   # float32: la mitad de tamaño, misma exactitud
-            red.coefs_ = [w.astype(np.float32) for w in red.coefs_]
-            red.intercepts_ = [b.astype(np.float32) for b in red.intercepts_]
-            for estado in ("_optimizer", "_best_coefs", "_best_intercepts"):   # solo sirven al entrenar
-                if hasattr(red, estado):
-                    delattr(red, estado)
         joblib.dump({"vec": self.vec, "redes": self.redes, "metricas": self.metricas}, ruta, compress=3)
 
     @classmethod
@@ -157,7 +190,7 @@ class Clasificador:
         return c
 
 
-def entrenar_y_guardar(correcciones=None, n=8000) -> Clasificador:
+def entrenar_y_guardar(correcciones=None, n=sintetico.CUANTOS) -> Clasificador:
     filas = sintetico.generar(n)
     sintetico.guardar_csv(filas)
     c = Clasificador()

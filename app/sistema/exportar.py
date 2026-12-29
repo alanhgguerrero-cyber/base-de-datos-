@@ -2,6 +2,7 @@
 import csv
 import io
 import json
+import re
 from collections import Counter
 from datetime import datetime
 
@@ -13,7 +14,9 @@ COLS = [("id", "ID", 6), ("fecha", "Fecha/hora", 18), ("canal", "Canal", 12),
         ("remitente", "Remitente", 20), ("mensaje", "Mensaje original", 50),
         ("tipo", "Tipo de reporte", 17), ("area", "Área", 17), ("persona", "Persona", 15),
         ("prioridad", "Prioridad", 10), ("bucket", "Bandeja", 16), ("confianza", "Confianza IA", 12),
-        ("revisar", "Revisar", 9), ("estado", "Estado", 12)]
+        ("revisar", "Revisar", 9), ("estado", "Estado", 12), ("asignado", "Responsable", 15), ("solucion", "Solución", 30)]
+MAX_CELDA = 1500             # en Word y PDF un mensaje larguísimo no cabe en una página; completo está en Excel y CSV
+_FORMULA, _TELEFONO = re.compile(r"^\s*[=+\-@]"), re.compile(r"^\+?[\d\s().-]+$")
 FORMATOS = {
     "csv": ("text/csv; charset=utf-8", "csv"),
     "xlsx": ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xlsx"),
@@ -34,8 +37,18 @@ def _valor(r, k):
     return "" if v is None else v
 
 
-def _filas(rs):
-    return [[_valor(r, k) for k, _, _ in COLS] for r in rs]
+def _sin_formula(v):
+    """Un mensaje que empieza con = o @ se abriría en Excel como fórmula; el apóstrofo lo deja como texto."""
+    return "'" + v if isinstance(v, str) and _FORMULA.match(v) and not _TELEFONO.match(v) else v
+
+
+def _impreso(r, k):
+    v = _valor(r, k)
+    if k == "mensaje":
+        v = v if len(v) <= MAX_CELDA else v[:MAX_CELDA] + "… (sigue en el Excel)"
+        if r.get("solucion"):
+            v += "\n→ Solución: " + r["solucion"][:300]
+    return v
 
 
 def _resumen(rs):
@@ -71,7 +84,7 @@ def a_csv(rs, ctx=None) -> bytes:
     s = io.StringIO()
     w = csv.writer(s)
     w.writerow([t for _, t, _ in COMPLETAS])
-    w.writerows(_completas(rs, ctx))
+    w.writerows([_sin_formula(v) for v in f] for f in _completas(rs, ctx))
     return ("\ufeff" + s.getvalue()).encode("utf-8")   # BOM: Excel abre bien los acentos
 
 
@@ -111,7 +124,7 @@ def a_docx(rs, ctx=None) -> bytes:
                       f"{s['por_revisar']} por revisar · {s['alta']} con prioridad alta")
     doc.add_paragraph("Por bandeja: " + ", ".join(f"{k}: {v}" for k, v in s["bucket"].most_common()))
 
-    cols = [c for c in COLS if c[0] not in ("remitente", "confianza")]
+    cols = [c for c in COLS if c[0] not in ("remitente", "confianza", "solucion")]
     t = doc.add_table(rows=1, cols=len(cols))
     t.style = "Table Grid"
     for c, (_, titulo, _) in zip(t.rows[0].cells, cols):
@@ -125,7 +138,7 @@ def a_docx(rs, ctx=None) -> bytes:
     for r in rs:
         celdas = t.add_row().cells
         for c, (k, _, _) in zip(celdas, cols):
-            c.text = str(_valor(r, k))
+            c.text = str(_impreso(r, k))
         if r.get("revisar"):
             for c in celdas:
                 sh = OxmlElement("w:shd")
@@ -159,9 +172,9 @@ def a_pdf(rs, ctx=None) -> bytes:
             Paragraph("Por bandeja: " + ", ".join(f"{k}: {v}" for k, v in s["bucket"].most_common()),
                       ss["Normal"]),
             Spacer(1, 10)]
-    cols = [c for c in COLS if c[0] not in ("remitente",)]
-    anchos = {"id": 1, "fecha": 2.2, "canal": 1.7, "mensaje": 5.9, "tipo": 2.1, "area": 2.1, "persona": 1.9,
-              "prioridad": 1.7, "bucket": 2.0, "confianza": 1.6, "revisar": 1.5, "estado": 1.8}
+    cols = [c for c in COLS if c[0] not in ("remitente", "confianza", "solucion")]
+    anchos = {"id": 1, "fecha": 2.2, "canal": 1.7, "mensaje": 5.6, "tipo": 2.1, "area": 2.1, "persona": 1.9,
+              "prioridad": 1.7, "bucket": 2.0, "asignado": 1.9, "revisar": 1.5, "estado": 1.8}
     esc = lambda x: str(x).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     data = [[Paragraph(t, cab) for _, t, _ in cols]]
     estilo = [("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#217346")),
@@ -170,10 +183,7 @@ def a_pdf(rs, ctx=None) -> bytes:
     for i, r in enumerate(rs, 1):
         fila = []
         for k, _, _ in cols:
-            v = _valor(r, k)
-            if k == "confianza":
-                v = f"{v:.0%}"
-            fila.append(Paragraph(esc(v).replace("\n", "<br/>"), cel))
+            fila.append(Paragraph(esc(_impreso(r, k)).replace("\n", "<br/>"), cel))
         data.append(fila)
         if r.get("revisar"):
             estilo.append(("BACKGROUND", (0, i), (-1, i), colors.HexColor("#FCE4D6")))

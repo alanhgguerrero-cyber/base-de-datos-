@@ -1,5 +1,7 @@
 """Pruebas del sistema completo.  Ejecutar:  python -m pytest -q"""
+import hmac
 import io
+import json
 import os
 import sys
 import tempfile
@@ -86,8 +88,8 @@ def test_flujo_completo_por_api():
     # saltar directo a «Atendido» recorre el autómata y deja cada paso en el historial
     assert cli.patch(f"/api/reportes/{rid}", json={"campo": "estado", "valor": "Atendido"}).json()["estado"] == "Atendido"
     h = cli.get(f"/api/reportes/{rid}/historial").json()
-    assert [e["destino"] for e in h] == ["Pendiente", "En proceso", "Atendido"]
-    assert [e["evento"] for e in h[1:]] == ["iniciar", "terminar"]
+    assert [e["destino"] for e in h if e["evento"] != "asignar"] == ["Pendiente", "En proceso", "Atendido"]
+    assert [e["evento"] for e in h[1:] if e["evento"] != "asignar"] == ["iniciar", "terminar"]
 
     # a «Por revisar» no se puede volver → 409
     x = cli.patch(f"/api/reportes/{rid}", json={"campo": "estado", "valor": "Por revisar"})
@@ -142,18 +144,41 @@ def test_exportar_solo_ids():
 
 def test_webhook_whatsapp_formato_meta(monkeypatch):
     monkeypatch.setattr(main, "TOKEN_WA", "secreto")
+    monkeypatch.setattr(main, "SECRETO_WA", "clave-de-la-app")
+
+    def enviar(cuerpo, clave="clave-de-la-app"):
+        cuerpo = cuerpo if isinstance(cuerpo, bytes) else json.dumps(cuerpo).encode()
+        firma = "sha256=" + hmac.new(clave.encode(), cuerpo, "sha256").hexdigest()
+        return cli.post("/api/webhook/whatsapp", content=cuerpo, headers={"X-Hub-Signature-256": firma})
     v = cli.get("/api/webhook/whatsapp", params={"hub.mode": "subscribe", "hub.verify_token": "secreto", "hub.challenge": "123"})
     assert v.text == "123"
     carga = {"entry": [{"changes": [{"value": {
         "contacts": [{"wa_id": "5215555550142", "profile": {"name": "Leslie"}}],
-        "messages": [{"from": "5215555550142", "type": "text", "text": {"body": "falta garrafón en puerta 1"}}]}}]}]}
-    assert cli.post("/api/webhook/whatsapp", json=carga).json() == {"registrados": 1}
+        "messages": [{"from": "5215555550142", "id": "wamid.1", "type": "text", "text": {"body": "falta garrafón en puerta 1"}}]}}]}]}
+    assert cli.post("/api/webhook/whatsapp", json=carga).status_code == 403            # sin firma no entra
+    assert enviar(carga, "otra-clave").status_code == 403
+    assert enviar(carga).json() == {"registrados": 1}
+    assert enviar(carga).json() == {"registrados": 0}                                  # Meta lo reenvió: no se duplica
+
+    # las fotos y audios ya no se pierden; las reacciones no son reportes
+    mensajes = carga["entry"][0]["changes"][0]["value"]
+    mensajes["messages"] = [{"from": "5215555550142", "id": "wamid.2", "type": "image", "image": {"caption": "se rompió la llave en puerta 1"}},
+                            {"from": "5215555550142", "id": "wamid.3", "type": "audio", "audio": {}},
+                            {"from": "5215555550142", "id": "wamid.4", "type": "reaction", "reaction": {"emoji": "👍"}}]
+    assert enviar(carga).json() == {"registrados": 2}
+    foto, audio = main.svc.db.por_externo("wamid.2"), main.svc.db.por_externo("wamid.3")
+    assert foto["adjunto"] == "foto" and foto["tipo"] == "Mantenimiento"
+    assert audio["estado"] == "Por revisar" and "un audio" in audio["mensaje"]
+    for raro in (b"no es json", b"[]", {"entry": [None, {"changes": "x"}]}, {"entry": [{"changes": [{"value": {"messages": [{"type": "text"}]}}]}]}):
+        assert enviar(raro).json() == {"registrados": 0}
 
 
 def test_token_de_entrada(monkeypatch):
     monkeypatch.setattr(main, "TOKEN_ENTRADA", "abc")
     assert cli.post("/api/mensajes", json={"texto": "hola"}).status_code == 401
     assert cli.post("/api/mensajes", json={"texto": "hola"}, headers={"X-Token": "abc"}).status_code == 200
+    monkeypatch.setattr(main, "TOKEN_ENTRADA", None)
+    assert TestClient(main.app).post("/api/mensajes", json={"texto": "hola"}).status_code == 403      # sin token ni cuenta
 
 
 # ---------- analítica: tiempos y resumen ----------
@@ -225,11 +250,11 @@ def test_piloto_respaldo_e_informe():
 
 @pytest.mark.parametrize("delta,esperado", [(+0.01, "aceptada"), (-0.20, "rechazada")])
 def test_piloto_solo_acepta_redes_igual_de_buenas(monkeypatch, delta, esperado):
-    actual = piloto_mod._puntaje(main.svc.ia.metricas)
+    actual = piloto_mod._notas(main.svc.ia)
     red_previa = main.svc.ia
 
     def entrenar_falso(self, filas, correcciones=None):
-        self.metricas = {"prueba_externa": {"tipo": actual + delta, "area": actual + delta, "persona": actual + delta}}
+        self.metricas = {"examen": {k: v + delta for k, v in actual.items()}}
         self.vec, self.redes = red_previa.vec, red_previa.redes
         return self.metricas
     monkeypatch.setattr(piloto_mod.modelo.Clasificador, "entrenar", entrenar_falso)

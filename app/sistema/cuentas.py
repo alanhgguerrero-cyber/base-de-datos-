@@ -6,7 +6,7 @@
 - Las contraseñas se guardan con PBKDF2-SHA256 (200,000 iteraciones y sal propia), nunca en texto.
 - La sesión es una cookie firmada con HMAC (HttpOnly, SameSite=Lax). Cambiar la contraseña o
   desactivar a alguien invalida sus sesiones abiertas.
-- Tras 5 intentos fallidos en 10 minutos, ese usuario o esa dirección quedan bloqueados 5 minutos.
+- Tras 5 intentos fallidos en 10 minutos, esa persona queda bloqueada 5 minutos desde esa dirección; los demás de la oficina no.
 
 Variables de entorno para el inicio institucional (todas opcionales):
   APP_URL                     dirección pública, p. ej. https://reportes-ia.onrender.com
@@ -41,8 +41,20 @@ CREATE TABLE IF NOT EXISTS usuarios(
   nombre TEXT NOT NULL, usuario TEXT NOT NULL UNIQUE, correo TEXT DEFAULT '',
   rol TEXT NOT NULL DEFAULT 'equipo', origen TEXT NOT NULL DEFAULT 'local',
   clave TEXT DEFAULT '', activo INTEGER NOT NULL DEFAULT 1, ver INTEGER NOT NULL DEFAULT 1,
-  tema TEXT DEFAULT 'auto', creado TEXT, ultimo_acceso TEXT);
+  tema TEXT DEFAULT 'auto', creado TEXT, ultimo_acceso TEXT,
+  recibe INTEGER, atiende TEXT, turno TEXT, dias TEXT, ausente TEXT, visto TEXT);
 """
+
+
+def preparar(db: DB):
+    """Crea la tabla de cuentas y agrega las columnas de las versiones nuevas (qué atiende cada quien y cuándo)."""
+    with db.lock:
+        db.cx.executescript(ESQUEMA_USUARIOS)
+        hay = [r["name"] for r in db.cx.execute("PRAGMA table_info(usuarios)")]
+        for c, t in (("recibe", "INTEGER"), ("atiende", "TEXT"), ("turno", "TEXT"), ("dias", "TEXT"), ("ausente", "TEXT"), ("visto", "TEXT")):
+            if c not in hay:
+                db.cx.execute(f"ALTER TABLE usuarios ADD COLUMN {c} {t}")
+        db.cx.commit()
 
 
 class ErrorCuenta(ValueError):
@@ -120,12 +132,12 @@ class Limitador:
         self.maximo, self.ventana, self.bloqueo = maximo, ventana, bloqueo
         self.fallos: dict[str, list[float]] = {}
 
-    def bloqueado(self, *claves) -> int:
+    def bloqueado(self, *claves, maximo: int | None = None) -> int:
         t = time.time()
         for c in claves:
             fs = [x for x in self.fallos.get(c, []) if t - x < self.ventana]
             self.fallos[c] = fs
-            if len(fs) >= self.maximo and t - fs[-1] < self.bloqueo:
+            if len(fs) >= (maximo or self.maximo) and t - fs[-1] < self.bloqueo:
                 return int(self.bloqueo - (t - fs[-1])) + 1
         return 0
 
@@ -149,7 +161,7 @@ def publico(u: dict) -> dict:
 class Cuentas:
     def __init__(self, db: DB):
         self.db = db
-        db.cx.executescript(ESQUEMA_USUARIOS)
+        preparar(db)
         self.limitador = Limitador()
         self.codigo_inicial = os.getenv("APP_CODIGO_INICIAL") or f"{secrets.randbelow(900000) + 100000}"
 
@@ -245,16 +257,19 @@ class Cuentas:
     # ---------- inicio de sesión ----------
     def entrar(self, usuario: str, clave: str, ip: str) -> dict:
         usuario = (usuario or "").strip().lower()
-        espera = self.limitador.bloqueado("u:" + usuario, "ip:" + ip)
+        # en una oficina todos salen con la misma dirección: 5 fallos bloquean a esa persona ahí, no a los demás;
+        # 40 desde la misma dirección, o 25 contra la misma cuenta, ya parecen un ataque
+        aqui = f"u:{usuario}|{ip}"
+        espera = self.limitador.bloqueado(aqui) or self.limitador.bloqueado("ip:" + ip, maximo=40) or self.limitador.bloqueado("u:" + usuario, maximo=25)
         if espera:
             raise ErrorCuenta(f"Demasiados intentos. Espera {max(1, espera // 60)} min y vuelve a intentar.")
         u = self.por_usuario(usuario) or self.por_correo(usuario)
         if not u or not u["clave"] or not revisar_clave(clave or "", u["clave"]):
-            self.limitador.fallo("u:" + usuario, "ip:" + ip)
+            self.limitador.fallo(aqui, "u:" + usuario, "ip:" + ip)
             raise ErrorCuenta("Usuario o contraseña incorrectos.")
         if not u["activo"]:
             raise ErrorCuenta("Tu cuenta está desactivada. Habla con un administrador.")
-        self.limitador.limpiar("u:" + usuario)
+        self.limitador.limpiar(aqui, "u:" + usuario)
         self.registrar_acceso(u["id"])
         return u
 

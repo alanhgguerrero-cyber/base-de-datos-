@@ -5,6 +5,7 @@ del Excel siempre cuadren.
 from collections import Counter
 from datetime import datetime, timedelta
 
+from .automata import SIN_CAMBIO
 from .catalogos import NOMBRE_BUCKET, TIEMPO_OBJETIVO_MIN
 
 FMT = "%Y-%m-%d %H:%M:%S"
@@ -66,7 +67,8 @@ def enriquecer(filas, historial, ahora: datetime | None = None):
     ahora = ahora or datetime.now()
     por_rep = {}
     for h in historial:
-        por_rep.setdefault(h["reporte_id"], []).append(h)
+        if h["evento"] not in SIN_CAMBIO:
+            por_rep.setdefault(h["reporte_id"], []).append(h)
     out = []
     for f in filas:
         f = dict(f)
@@ -133,8 +135,10 @@ def resumen_texto(filas, periodo: str = "todo") -> list[str]:
     areas = Counter(f["area"] for f in filas if f["area"] != "Sin especificar").most_common(1)
     if areas:
         t.append(f"El área con más reportes fue {areas[0][0]} ({areas[0][1]}).")
-    t.append(f"Hay {k['urgentes_abiertos']} reportes urgentes sin terminar." if k["urgentes_abiertos"]
-             else "No quedan reportes urgentes sin terminar.")
+    de = f" {nombre}" if periodo in ("hoy", "ayer") else ""        # sin esto parecería que no queda ninguno, ni de días anteriores
+    u = k["urgentes_abiertos"]
+    t.append(f"{'Queda' if u == 1 else 'Quedan'} {u} {'reporte urgente' if u == 1 else 'reportes urgentes'}{de} sin terminar." if u
+             else f"No quedan reportes urgentes{de} sin terminar.")
     if k["vencidos"]:
         t.append(f"{k['vencidos']} reportes abiertos ya pasaron su tiempo objetivo de atención.")
     if k["prom_resolver_min"] is not None:

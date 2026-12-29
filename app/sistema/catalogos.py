@@ -45,10 +45,15 @@ _POR_TIPO = {
 }
 
 
+def bandeja_de(extra: dict | None = None) -> dict:
+    """A qué bandeja va cada tipo, con los que agregó el equipo."""
+    return {**_POR_TIPO, **(extra or {})}
+
+
 def asignar_bucket(tipo: str, prioridad: str, revisar: bool, extra: dict | None = None) -> str:
     """Regla de enrutamiento. Lo urgente gana incluso si la IA duda: es más seguro.
     `extra` dice a qué bandeja van los tipos que agregó el equipo."""
-    por_tipo = {**_POR_TIPO, **(extra or {})}
+    por_tipo = bandeja_de(extra)
     if tipo == "Seguridad" or prioridad == "Alta":
         return "urgente"
     if revisar or tipo not in por_tipo:

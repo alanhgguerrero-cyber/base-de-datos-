@@ -86,7 +86,9 @@ def test_la_ia_reconoce_los_nombres_nuevos():
     c = eva.post("/api/clasificar", json={"texto": "Falta garrafón en el edificio bravo"}).json()
     assert c["area"] != "Edificio B"                                                 # solo el nombre completo
     c = eva.post("/api/clasificar", json={"texto": "Sofi: llevar sillas de la puerta 1 al edificio b"}).json()
-    assert c["revisar"] and c["detalle"]["area"]["confianza"] < .6                   # menciona dos lugares: que revise alguien
+    assert c["area"] == "Puerta 1" and c["detalle"]["area"]["confianza"] >= .6       # «de… a…»: cuenta de dónde salen
+    c = eva.post("/api/clasificar", json={"texto": "Sofi: hay basura en la puerta 1 y en el edificio b"}).json()
+    assert c["revisar"] and c["detalle"]["area"]["confianza"] < .6                   # dos lugares, sin saber cuál: que revise alguien
 
 
 def test_quitar_opciones():

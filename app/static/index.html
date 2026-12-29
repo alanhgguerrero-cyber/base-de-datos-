@@ -53,6 +53,32 @@
 <div class="avisos" id="avisos" aria-live="polite"></div>
 <dialog id="dSiNo"><form method="dialog"><h2 id="snTit"></h2><p id="snTxt" class="mut"></p>
   <div class="pie"><button value="no" class="btn sec">Cancelar</button><button value="si" class="btn pri" id="snSi">Sí</button></div></form></dialog>
+<dialog id="dTexto"><form method="dialog"><h2 id="txTit"></h2><textarea class="entrada" id="txVal" rows="3" maxlength="600" aria-labelledby="txTit"></textarea>
+  <div class="pie"><button value="no" class="btn sec">Cancelar</button><button value="si" class="btn pri">Guardar</button></div></form></dialog>
+<dialog id="dFin"><form method="dialog"><h2 id="finTit"></h2>
+  <div class="campo"><label for="finNota">¿Cómo se resolvió? <span class="mut peq">(opcional)</span></label><textarea class="entrada" id="finNota" rows="3" maxlength="600" placeholder="Ej.: Se cambió la lámpara"></textarea></div>
+  <div class="opciones-l" id="finOtros"></div>
+  <div class="pie"><button value="no" class="btn sec">Cancelar</button><button value="si" class="btn pri">Terminar</button></div></form></dialog>
+<dialog id="dAsignar"><form method="dialog"><div><h2>¿Quién lo atiende?</h2><p class="mut" id="asSub"></p></div>
+  <input class="entrada" id="asNota" maxlength="200" placeholder="Nota para esa persona (opcional)" aria-label="Nota para esa persona">
+  <div class="as-lista" id="asLista"></div>
+  <div class="pie"><button value="auto" class="btn texto izq" id="asAuto">Que decida el sistema</button><button value="no" class="btn sec">Cancelar</button></div></form></dialog>
+<dialog id="dAtiende"><form method="dialog" id="fAtiende"><h2 id="atTit"></h2>
+  <label class="casilla"><input type="checkbox" id="atRecibe"><span>Recibe reportes</span></label>
+  <div id="atMas" class="campos-det">
+    <div class="campo"><span class="etq">¿Qué atiende?</span><div class="chips" id="atTipos"></div><span class="ayuda" id="atNota"></span></div>
+    <div class="campo"><span class="etq">Su turno <span class="mut peq">(vacío: sin horario fijo)</span></span><div class="turno"><input class="entrada" type="time" id="atDe" aria-label="Entra"><span>a</span><input class="entrada" type="time" id="atA" aria-label="Sale"></div></div>
+    <div class="campo"><span class="etq">Días que trabaja</span><div class="chips dias" id="atDias"></div></div></div>
+  <div class="pie"><button value="no" class="btn sec" formnovalidate>Cancelar</button><button value="si" class="btn pri">Guardar</button></div></form></dialog>
+<dialog id="dCompartir"><form method="dialog" id="fCompartir"><div><h2>Compartir</h2><p class="mut" id="coSub"></p></div>
+  <div class="campo"><span class="etq">Con alguien del equipo</span><div class="chips" id="coGente"></div></div>
+  <input class="entrada" id="coNota" maxlength="300" placeholder="Nota (opcional). Ej.: ¿me ayudas con la escalera?" aria-label="Nota">
+  <label class="casilla" id="coEditaF"><input type="checkbox" id="coEdita"><span>Puede cambiarlo, para atenderlo juntos</span></label>
+  <button value="si" class="btn pri" id="coOk">Compartir</button>
+  <div class="a-fuera"><span class="etq">Enviarlo por otro medio</span>
+    <div class="chips"><a class="chip" id="coWa" target="_blank" rel="noopener"><svg class="i"><use href="#c-whatsapp"/></svg>WhatsApp</a><a class="chip" id="coCorreo"><svg class="i"><use href="#c-correo"/></svg>Correo</a><button type="button" class="chip" id="coCopiar"><svg class="i"><use href="#i-copiar"/></svg>Copiar texto</button><button type="button" class="chip" id="coEnlace"><svg class="i"><use href="#i-enlace"/></svg>Copiar enlace</button><button type="button" class="chip" id="coMas">Más…</button></div>
+    <span class="ayuda">Lleva el mensaje, pero no el teléfono ni el correo de quien avisó. El enlace solo abre con una cuenta del sistema.</span></div>
+  <div class="pie"><button value="no" class="btn sec" formnovalidate>Cerrar</button></div></form></dialog>
 <div class="hoja-mas" id="mas" hidden><div class="hoja-mas-fondo" data-cerrar></div><div class="hoja-mas-caja" role="dialog" aria-label="Más opciones" id="masCaja"></div></div>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -78,6 +104,10 @@
   <symbol id="i-chispa" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></symbol>
   <symbol id="i-copiar" viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="12" rx="2"/><path d="M5 16V6a2 2 0 012-2h8"/></symbol>
   <symbol id="i-lapiz" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.1 2.1 0 00-3-3L5 17z"/></symbol>
+  <symbol id="i-asignar" viewBox="0 0 24 24"><circle cx="10" cy="8.5" r="3.6"/><path d="M3 20c.7-3.8 3.4-6 7-6 1.4 0 2.6.3 3.7.9M15 18.5l2 2 4-4.2"/></symbol>
+  <symbol id="i-pasar" viewBox="0 0 24 24"><path d="M4 8h13M13 4l4 4-4 4M20 16H7M11 12l-4 4 4 4"/></symbol>
+  <symbol id="i-compartir" viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.6"/><circle cx="17.5" cy="6" r="2.6"/><circle cx="17.5" cy="18" r="2.6"/><path d="M8.3 10.8l6.9-3.6M8.3 13.2l6.9 3.6"/></symbol>
+  <symbol id="i-enlace" viewBox="0 0 24 24"><path d="M10 14a4 4 0 005.7 0l3-3A4 4 0 0013 5.3l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/></symbol>
   <symbol id="i-basura" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/></symbol>
   <symbol id="i-llave-cand" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 018 0v2.5"/></symbol>
   <!-- tipos de reporte -->

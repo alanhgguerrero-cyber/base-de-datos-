@@ -41,8 +41,6 @@ const { chromium } = require('playwright');
     return esperas;
   };
   out.verse_al_abrir_ms = await verse(1);               // tal como abre la pantalla
-  await p.locator('button', { hasText: /Todos\s*\d+ reportes/ }).first().click();
-  await p.waitForTimeout(800);
   out.verse_en_todos_ms = await verse(6);
   const c = await nueva(390, 844);
   t = Date.now();

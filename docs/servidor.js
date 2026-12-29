@@ -1,7 +1,7 @@
 "use strict";
 /* Servidor simulado para la página de demostración: imita la API de app/main.py dentro del navegador.
-   Los datos son inventados y viven solo en este navegador (localStorage). La clasificación usa reglas
-   sencillas; la red neuronal, las cuentas y los respaldos están en el sistema completo. */
+   Los datos son inventados y viven solo en este navegador (localStorage). Clasifica una versión pequeña de la IA
+   (pagina/ia.py → ia.js); la completa, las cuentas y los respaldos están en el sistema. */
 (function () {
   const C = window.DEMO_CONFIG, CLAVE = "rep.demo.v2", SE = "Sin especificar";
   const p2 = n => String(n).padStart(2, "0");
@@ -12,17 +12,37 @@
   const DIAS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"], MES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
   const nombreDia = f => { const d = leer(f); return `${DIAS[d.getDay()]} ${d.getDate()} ${MES[d.getMonth()]} ${d.getFullYear()}`; };
   const CERR = ["Atendido", "Cancelado"], CAMPOS = {tipo: C.tipos, area: C.areas, persona: C.personas, prioridad: C.prioridades};
+  const TIPOS = [...C.tipos];                    // los de fábrica: los que conoce la IA
   const falla = (m, s = 400) => { const e = new Error(m); e.estado = s; throw e; };
   const AUTO = "automático", REV = C.revisar, P = C.palabras, re = x => new RegExp(x);
   let S;
 
-  // ---------- clasificación por reglas ----------
+  // ---------- clasificación: de qué trata y qué tan urgente es (lo mismo que app/sistema/tema.py) ----------
+  const IA = window.DEMO_IA, CONC = new Map(Object.entries(IA.conceptos).flatMap(([c, ps]) => ps.split(" ").map(p => [p, c]))), ENL = new Set(IA.enlaces), PIST = new Map(Object.entries(IA.pistas));
+  const lugaresY = k => [...CAMPOS[k].filter(x => x !== SE), ...(k === "area" ? ["la norte", "plaza norte", "la sur", "plaza sur", "acceso uno", "a1", "el a"] : [])].map(norm).sort((a, b) => b.length - a.length).join("|");
+  function esencia(texto) {
+    let t = ` ${norm(texto)} `.replaceAll(" del ", " de el ").replaceAll(" al ", " a el ");
+    t = t.replace(new RegExp(`(?<= )(?:${lugaresY("area")})(?= )`, "g"), "zlugar").replace(new RegExp(`(?<= )(?:${lugaresY("persona")})(?= )`, "g"), "znombre");
+    for (let i = 0; i < 2; i++) t = t.replace(new RegExp(IA.firma, "g"), "");
+    t = t.replaceAll(" znombre", ""); const s = t.replace(new RegExp(IA.saludo, "g"), "");
+    return (s.trim() ? s : t).trim().replace(/\s+/g, " ").replace(/\b(?:el|la|los|las) zlugar/g, "zlugar");
+  }
+  function bolsa(t) {
+    const ps = t.split(" "), hay = new Set(ps), cs = ps.filter(p => CONC.has(p) || ENL.has(p)).map(p => CONC.has(p) ? "C" + CONC.get(p) : p), dos = (xs, m) => xs.slice(1).map((x, i) => `${m}${xs[i]} ${x}`);
+    if (ps.filter(p => p === "zlugar").length > 1) cs.push("DOSLUGARES", "DOSLUGARES");
+    if (ps[0] === "ya") cs.push("YAPASO");
+    if (ps.length < 4) cs.push("CORTO");
+    const js = [...new Set([...ps.filter(p => CONC.has(p)).map(p => CONC.get(p)), ...(hay.has("no") ? ["no"] : [])])].sort();
+    return new Set([...ps, ...dos(ps, ""), ...cs.map(c => "~" + c), ...dos(cs, "~"), ...js.map(j => "&" + j), ...js.flatMap((a, i) => js.slice(i + 1).map(b => `&${a}&${b}`))]);
+  }
+  function opinar(texto) {
+    const fs = [...bolsa(esencia(texto))].map(b => PIST.get(b)).filter(Boolean), n = Math.sqrt(fs.reduce((a, f) => a + f[0] ** 2, 0)) || 1;
+    const de = (k, i, ops, m) => { const z = IA.base[k].map((b, j) => b + fs.reduce((a, f) => a + f[0] / n * f[i + j], 0)), mx = Math.max(...z), p = z.map(x => Math.exp(m * (x - mx))), s = p.reduce((a, b) => a + b, 0); return ops.map((o, j) => [o, p[j] / s]); };
+    return {tipo: de("tipo", 1, TIPOS, IA.cautela), prioridad: de("prioridad", 1 + TIPOS.length, C.prioridades, 1)};
+  }
   const REGLAS = {
-    tipo: [[/sospech|pele|autoriza|robar|desmay|emergencia/, "Seguridad"], [/garrafon|no hay agua|agua para tomar/, "Falta garrafón"], [/trasla|llevar|mover/, "Traslado"],
-      [/evento|ceremonia|montaje|reunion|templete/, "Evento"], [/basura|derram|limpi|sucio|barrer|vidrio/, "Limpieza"], [/perdi|encontr|olvid/, "Objeto perdido"], [/rompi|fuga|lampara|no prende|no cierra|descompu|no funciona|tirando agua|rota/, "Mantenimiento"]],
     area: [[/plaza norte|la norte/, "Plaza Norte"], [/plaza sur|la sur/, "Plaza Sur"], [/acceso 1|a1\b/, "Acceso 1"], [/edificio a|el a\b/, "Edificio A"]],
     persona: C.personas.filter(x => x !== SE).map(x => [new RegExp("\\b" + norm(x) + "\\b"), x]),
-    prioridad: [[/^(?!.*no urge).*(urge|urgente|\bya\b|ahorita|de inmediato|fuga|tirando agua|sospech|pele|desmay)/, "Alta"], [/manana|viernes|lunes|proxima semana|cuando puedan|no es urgente/, "Baja"]],
   };
   // tipos, áreas y personas que agrega quien prueba la demostración
   const LISTA = {tipo: C.tipos, area: C.areas, persona: C.personas}, opcion = (k, v) => CAMPOS[k].find(x => norm(x) === norm(v));
@@ -42,21 +62,24 @@
     S.extra = S.extra.filter(x => x !== e); LISTA[e.campo].splice(LISTA[e.campo].indexOf(e.valor), 1); return {opciones: opciones()};
   }
   function clasificar(texto) {
-    const t = norm(texto).replace("ya no hay", "no hay"), out = {}, detalle = {};
-    for (const k in CAMPOS) {
-      const e = S.extra?.filter(x => x.campo === k && ` ${t} `.includes(` ${norm(x.valor)} `)).sort((a, b) => b.valor.length - a.valor.length)[0];
-      const r = e ? [0, e.valor] : k === "prioridad" && porPalabras(t) || REGLAS[k].find(([re]) => re.test(t)) || k === "tipo" && pista(t), base = {tipo: "Otro", area: SE, persona: SE, prioridad: "Media"}[k];
-      const v = r ? r[1] : base, conf = r ? .93 : k === "tipo" ? .45 : .88, otros = CAMPOS[k].filter(x => x !== v).slice(0, 2);
-      out[k] = v; detalle[k] = {valor: v, confianza: conf, alternativas: [[v, conf], [otros[0], (1 - conf) * .7], [otros[1], (1 - conf) * .3]]};
-    }
-    out.confianza = Math.min(...Object.values(detalle).map(d => d.confianza));
+    const t = norm(texto), out = {}, detalle = {}, ve = opinar(texto), n = pistas(t);
+    const pon = (k, v, confianza, alternativas) => { out[k] = v; detalle[k] = {valor: v, confianza, alternativas: alternativas || [[v, confianza]]}; };
+    const suya = k => S.extra?.filter(x => x.campo === k && ` ${t} `.includes(` ${norm(x.valor)} `)).sort((a, b) => b.valor.length - a.valor.length)[0]?.valor;
+    for (const k of ["area", "persona"]) { const v = suya(k) || REGLAS[k].find(([r]) => r.test(t))?.[1]; pon(k, v || SE, v ? .95 : k === "area" ? .4 : .9); }
+    const ps = ve.tipo.map(([v, p]) => [v, p * Math.exp(1.6 * Math.min(3, n[v] || 0))]), s = ps.reduce((a, x) => a + x[1], 0), orden = ps.map(([v, p]) => [v, Math.round(p / s * 1000) / 1000]).sort((a, b) => b[1] - a[1]), mio = suya("tipo");
+    if (mio) pon("tipo", mio, .95); else pon("tipo", ...orden[0], orden.slice(0, 3));
+    const nivel = porPalabras(t) || (out.tipo === "Seguridad" && detalle.tipo.confianza >= C.umbral ? "Alta" : ""), alta = ve.prioridad.find(x => x[0] === "Alta")[1] >= IA.alta_desde;
+    if (nivel) pon("prioridad", nivel, .95); else pon("prioridad", alta ? "Alta" : "Media", .7, [[alta ? "Alta" : "Media", .7], [alta ? "Media" : "Alta", .3]]);
+    out.confianza = Math.min(...["tipo", "area", "prioridad"].map(k => detalle[k].confianza));
     out.revisar = dudas(out, detalle, {}); out.detalle = detalle;
     return out;
   }
   // las mismas listas de palabras que usa el sistema completo (app/sistema/palabras.py)
-  const porPalabras = t => { const x = ` ${t} `, calma = re(P.sin_prisa).test(x); return re(P.urgente).test(x.replace(new RegExp(P.no_urgente, "g"), " ")) ? [0, "Alta"] : calma ? [0, "Baja"] : null; };
-  const pista = t => { const n = Object.entries(P.pistas).map(([v, p]) => [(` ${t} `.match(new RegExp(p, "g")) || []).length, v]).sort((a, b) => b[0] - a[0]); return n[0][0] > (n[1]?.[0] || 0) ? n[0] : null; };
-  const dudas = (v, det, eleg) => Object.keys(CAMPOS).some(k => !eleg[k] && (det[k].confianza < C.umbral || (k === "tipo" && v[k] === "Otro") || ((k === "area" || k === "persona") && v[k] === SE)));
+  const calmado = t => ` ${t} `.replace(new RegExp(P.no_urgente, "g"), " ");
+  const seBusca = t => re(P.persona_perdida).test(` ${t} `);                   // una persona, no un objeto
+  const porPalabras = t => seBusca(t) || re(P.urgente).test(calmado(t)) ? "Alta" : re(P.sin_prisa).test(` ${t} `) ? "Baja" : "";
+  const pistas = t => seBusca(t) ? {Seguridad: 3} : Object.fromEntries(Object.entries(P.pistas).map(([v, p]) => [v, new Set(calmado(t).match(new RegExp(p, "g")) || []).size]));
+  const dudas = (v, det, eleg) => ["tipo", "area"].some(k => !eleg[k] && (det[k].confianza < C.umbral || v[k] === "Otro" || v[k] === SE));
   function bucket(tipo, pri, rev) {
     if (tipo === "Seguridad" || pri === "Alta") return "urgente";
     return rev || tipo === "Otro" ? "revision" : {"Falta garrafón": "logistica", "Traslado": "logistica", "Evento": "eventos", "Mantenimiento": "instalaciones", "Limpieza": "instalaciones", "Objeto perdido": "perdidos"}[tipo] || S.extra.find(e => e.campo === "tipo" && e.valor === tipo)?.bandeja || "revision";
@@ -312,7 +335,7 @@
     ["GET", /^reportes\/(\d+)\/historial$/, id => S.hist.filter(h => h.reporte_id === +id)],
     ["GET", /^reportes\/(\d+)$/, id => { const r = rep(id), c = S.compartidos.find(x => x.reporte_id === r.id && x.usuario_id === 1), raiz = r.parecido_a || r.id; if (c && !c.visto) { c.visto = ahora(); guardar(true); }
       return {compartido: compartido(id), parecidos: S.filas.filter(x => x.id !== r.id && (x.parecido_a || x.id) === raiz).map(x => ({id: x.id, mensaje: x.mensaje, estado: x.estado, fecha: x.fecha})), ...enriquecer(r), historial: S.hist.filter(h => h.reporte_id === r.id), ia: clasificar(r.mensaje).detalle, editable: true, hoja: hojaP(S.hojas.find(h => h.id === r.tabla_id))}; }],
-    ["GET", /^modelo$/, () => ({entrenando: false, error: "", correcciones: {total: S.corr, nuevas: S.corr}, metricas: {entrenado: "sistema completo", ejemplos_sinteticos: 8000, correcciones_humanas: 0, segundos: 21, prueba_sintetica: {tipo: 1, area: .963, persona: .998, prioridad: .993}, prueba_externa: {tipo: .95, area: 1, persona: 1, n: 20, fallos: []}}})],
+    ["GET", /^modelo$/, () => ({entrenando: false, error: "", correcciones: {total: S.corr, nuevas: S.corr}, metricas: {entrenado: "sistema completo", ejemplos_sinteticos: 13000, correcciones_humanas: 0, segundos: 76, prueba_sintetica: {tipo: .874, area: .937, persona: .989, prioridad: .847}, prueba_externa: {tipo: 1, area: .95, persona: 1, n: 20, fallos: []}}})],
     ["GET", /^catalogo$/, () => S.extra.map(e => ({...e, puede_quitar: true}))], ["POST", /^catalogo$/, (_, b) => agregarOpcion(b), 1], ["DELETE", /^catalogo\/(\d+)$/, quitarOpcion, 1],
     ["POST", /^clasificar$/, (_, b) => clasificar(b.texto)], ["POST", /^ingresar$/, (_, b) => ingresar(b.texto, b.canal, b.remitente, S.yo.nombre, b.elegidos || {}, mia(b.tabla_id)), 1],
     ["POST", /^reportes\/lote$/, (_, b) => { const o = {filas: [], creados: [], errores: []};
@@ -330,7 +353,7 @@
     ["PATCH", /^proyectos\/(\d+)$/, (id, b) => { const x = S.proy.find(y => y.id === +id); if (b.hojas) x.hojas = ajustarHojas(b); if (b.nombre) x.nombre = b.nombre.trim(); return x; }, 1], ["DELETE", /^proyectos\/(\d+)$/, id => { S.proy = S.proy.filter(x => x.id !== +id); return {ok: true}; }, 1],
     ["POST", /^importar$/, (_, b, q) => importar(q, b), 1], ["POST", /^simulador\/uno$/, uno, 1],
     ["POST", /^simulador$/, (_, b) => { S.sim = {activo: b.activo, intervalo: b.intervalo || S.sim.intervalo}; clearInterval(window._sim); if (b.activo) window._sim = setInterval(() => { uno(); guardar(true); }, S.sim.intervalo * 1000); return S.sim; }],
-    ["POST", /^modelo\/reentrenar$/, () => falla("La red neuronal está en el sistema completo; esta demostración usa reglas sencillas.")], ["DELETE", /^sesion$/, () => ({ok: true})],
+    ["POST", /^modelo\/reentrenar$/, () => falla("La IA solo aprende de tus correcciones en el sistema completo; esta demostración trae una versión pequeña, ya entrenada.")], ["DELETE", /^sesion$/, () => ({ok: true})],
     ["PATCH", /^yo$/, (_, b) => { Object.assign(S.yo, b); Object.assign(S.usuarios[0], b); return S.yo; }, 1], ["POST", /^yo\/clave$/, () => falla("En la demostración no hay contraseñas.")],
     ["POST", /^usuarios$/, (_, b) => { if (S.usuarios.some(u => u.usuario === b.usuario)) falla("Ya existe alguien con ese usuario."); const u = {...S.yo, ...b, id: ++S.idU, ultimo_acceso: null, recibe: undefined, atiende: [], turno: "", dias: "", ausente: ""}; S.usuarios.push(u); return {usuario: u, clave_temporal: temporal()}; }, 1],
     ["POST", /^usuarios\/(\d+)\/clave$/, id => (usuario(id), {clave_temporal: temporal()})], ["PATCH", /^usuarios\/(\d+)$/, (id, b) => { const u = Object.assign(usuario(id), b); equilibrar(); return u; }, 1],

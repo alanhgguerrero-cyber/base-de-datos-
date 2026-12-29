@@ -21,7 +21,7 @@ El resultado queda en `resultados/informe.html`. Tras arreglar algo, repite la p
 | `operacion.py` | Las dos semanas: turnos, errores humanos, apagón, reenvíos, faltas |
 | `resistencia.py` | Avalancha, cortes de luz, mensajes raros, varias personas a la vez, años de uso |
 | `justo.py` | Examina lo aprendido con frases que la IA nunca vio |
-| `examen_nuevo.py`, `frases_nuevas.json` | Examina a la IA con frases que no se usaron para enseñarle ni para elegir sus palabras |
+| `examen_nuevo.py`, `frases_nuevas.json` | Examina a la IA con 195 frases que no se usaron para enseñarle |
 | `antes.json` | Las mediciones de la versión anterior, para comparar |
 | `exportar_demo.py` | Pasa las dos semanas a la demostración pública, con nombres y lugares inventados |
 | `analisis.py`, `informe.py` | Los números y la página de resultados |

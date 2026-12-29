@@ -1,6 +1,6 @@
 """Examen con frases que no se usaron para entrenar ni para elegir las palabras (frases_nuevas.json).
 
-Son las segundas: las primeras pasaron a app/datos/frases.json, para enseñar. Estas se escribieron después de cerrar vocabulario y entrenamiento. Compara la red de antes con la de ahora:
+Las primeras que hubo pasaron a app/datos/frases.json, para enseñar. De estas, ninguna se usó: app/tests/test_tema.py lo vigila. Compara la red de antes con la de ahora:
     python examen_nuevo.py [red_anterior.joblib]
 Si algún día se usan para ajustar el sistema, dejan de servir como examen: hay que escribir otras.
 """
@@ -16,7 +16,7 @@ from comun import AQUI, SALIDA
 os.environ.setdefault("APP_MODELO", str(SALIDA / "no_existe.joblib"))
 sys.path.insert(0, str(AQUI.parent / "app"))
 import mensajes as M  # noqa: E402
-from sistema import db, modelo, palabras, servicio  # noqa: E402
+from sistema import db, modelo, servicio  # noqa: E402
 
 
 def preparar(veces=6):
@@ -37,22 +37,17 @@ def preparar(veces=6):
     return out
 
 
-def medir(red, xs, completo):
-    """completo: el sistema de ahora (red, palabras y lugares). Si no, solo la red, como trabajaba la versión anterior."""
-    if completo:
-        svc = servicio.Servicio(db.DB(Path(tempfile.mkdtemp()) / "examen.db"), red)
-        C = [svc.clasificar(x["texto"]) for x in xs]
-        P, dudosos = [c["detalle"] for c in C], [c["revisar"] for c in C]
-    else:
-        palabras.pistas = lambda t: {}
-        P, dudosos = [red.predecir(x["texto"]) for x in xs], None
+def medir(red, xs):
+    """El sistema como trabaja de verdad: la red, más las palabras de urgencia y los lugares escritos."""
+    svc = servicio.Servicio(db.DB(Path(tempfile.mkdtemp()) / "examen.db"), red)
+    C = [svc.clasificar(x["texto"]) for x in xs]
+    P, dudosos = [c["detalle"] for c in C], [c["revisar"] for c in C]
     pri = [p["prioridad"]["valor"] for p in P]
     utiles = [i for i, x in enumerate(xs) if x["tipo"] != "Otro"]
     alta = [i for i, x in enumerate(xs) if x["prioridad"] == "Alta"]
     ve = lambda i: pri[i] == "Alta" or P[i]["tipo"]["valor"] == "Seguridad"            # noqa: E731
     pct = lambda n, d: round(100 * n / max(1, d))                                     # noqa: E731
-    aparte = {"urgentes_en_revision": pct(sum(dudosos[i] and not ve(i) for i in alta), len(alta))} if dudosos else {}
-    return {"n": len(utiles), **aparte, **{k: pct(sum(P[i][k]["valor"] == xs[i][k] for i in utiles), len(utiles)) for k in ("tipo", "area", "persona")},
+    return {"n": len(utiles), "urgentes_en_revision": pct(sum(dudosos[i] and not ve(i) for i in alta), len(alta)), **{k: pct(sum(P[i][k]["valor"] == xs[i][k] for i in utiles), len(utiles)) for k in ("tipo", "area", "persona")},
             "seguro_y_mal": pct(sum(P[i]["area"]["confianza"] >= .6 and P[i]["tipo"]["confianza"] >= .6 and (P[i]["tipo"]["valor"], P[i]["area"]["valor"]) != (xs[i]["tipo"], xs[i]["area"]) for i in utiles), len(utiles)),
             "urgentes": pct(sum(map(ve, alta)), len(alta)), "falsas": pct(sum(ve(i) for i in range(len(xs)) if xs[i]["prioridad"] != "Alta"), len(xs) - len(alta)),
             "por_tipo": {t: pct(sum(P[i]["tipo"]["valor"] == t for i in utiles if xs[i]["tipo"] == t), sum(xs[i]["tipo"] == t for i in utiles)) for t in dict.fromkeys(xs[i]["tipo"] for i in utiles)}}
@@ -60,9 +55,9 @@ def medir(red, xs, completo):
 
 if __name__ == "__main__":
     xs = preparar()
-    out = {"frases": len({x["frase"] for x in xs}), "mensajes": len(xs), "ahora": medir(modelo.obtener(), xs, True)}
+    out = {"frases": len({x["frase"] for x in xs}), "mensajes": len(xs), "ahora": medir(modelo.obtener(), xs)}
     if len(sys.argv) > 1:
-        out["antes"] = medir(modelo.Clasificador.cargar(Path(sys.argv[1])), xs, False)
+        out["antes"] = medir(modelo.Clasificador.cargar(Path(sys.argv[1])), xs)
     SALIDA.mkdir(exist_ok=True)
     (SALIDA / "examen_nuevo.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps(out, ensure_ascii=False, indent=1))

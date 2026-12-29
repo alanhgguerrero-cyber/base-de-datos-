@@ -1,352 +1,197 @@
 [
-{
-"tipo": "Falta garrafón",
-"prioridad": "Media",
-"frase": "no hemos podido tomar agua en {A}, sigue el envase vacío"
-},
-{
-"tipo": "Falta garrafón",
-"prioridad": "Media",
-"frase": "échenle agua al enfriador de {A}"
-},
-{
-"tipo": "Falta garrafón",
-"prioridad": "Media",
-"frase": "pusieron el letrero de sin servicio en el dispensador de {A}, ya no tiene"
-},
-{
-"tipo": "Falta garrafón",
-"prioridad": "Media",
-"frase": "no es para hoy, pero hace falta otro garrafón en {A}"
-},
-{
-"tipo": "Falta garrafón",
-"prioridad": "Media",
-"frase": "se llevaron el garrafón de {A} y no regresaron otro"
-},
-{
-"tipo": "Falta garrafón",
-"prioridad": "Alta",
-"frase": "los corredores llegaron deshidratados a {A} y no hay nada que darles"
-},
-{
-"tipo": "Falta garrafón",
-"prioridad": "Baja",
-"frase": "en {A} van a necesitar agua hasta el jueves"
-},
-{
-"tipo": "Falta garrafón",
-"prioridad": "Media",
-"frase": "todos bajan por agua porque en {A} no hay"
-},
-{
-"tipo": "Traslado",
-"prioridad": "Media",
-"frase": "quién me echa la mano con unas macetas, de {A} a {B}"
-},
-{
-"tipo": "Traslado",
-"prioridad": "Media",
-"frase": "el proveedor dejó las tarimas en {A} pero iban a {B}"
-},
-{
-"tipo": "Traslado",
-"prioridad": "Media",
-"frase": "súbanme las carpetas de {A} a {B}"
-},
-{
-"tipo": "Traslado",
-"prioridad": "Media",
-"frase": "traigan a {B} el horno que está en {A}"
-},
-{
-"tipo": "Traslado",
-"prioridad": "Media",
-"frase": "una abuelita se cansó en {A} y necesita llegar a {B}"
-},
-{
-"tipo": "Traslado",
-"prioridad": "Alta",
-"frase": "la camilla está en {A} y la piden en {B}, ya"
-},
-{
-"tipo": "Traslado",
-"prioridad": "Baja",
-"frase": "luego recojan el pódium de {A} y guárdenlo en {B}"
-},
-{
-"tipo": "Traslado",
-"prioridad": "Media",
-"frase": "hay que repartir los uniformes que están en {A}, llévenlos a {B}"
-},
-{
-"tipo": "Evento",
-"prioridad": "Media",
-"frase": "apoyen con el registro de asistentes al seminario en {A}"
-},
-{
-"tipo": "Evento",
-"prioridad": "Media",
-"frase": "el conjunto musical llega a las 4 a {A}, denles dónde conectar"
-},
-{
-"tipo": "Evento",
-"prioridad": "Media",
-"frase": "hacen falta 12 mesas redondas en {A} para la cena"
-},
-{
-"tipo": "Evento",
-"prioridad": "Media",
-"frase": "ya pueden desarmar la carpa de {A}"
-},
-{
-"tipo": "Evento",
-"prioridad": "Media",
-"frase": "van a rifar cosas en {A} y piden un micrófono"
-},
-{
-"tipo": "Evento",
-"prioridad": "Alta",
-"frase": "empieza el homenaje en {A} en nada y no han puesto el sonido"
-},
-{
-"tipo": "Evento",
-"prioridad": "Media",
-"frase": "cancelaron la plática de {A}, guarden las sillas"
-},
-{
-"tipo": "Evento",
-"prioridad": "Baja",
-"frase": "en febrero hay torneo de ajedrez en {A}"
-},
-{
-"tipo": "Limpieza",
-"prioridad": "Media",
-"frase": "se les volteó el bote de basura en {A}"
-},
-{
-"tipo": "Limpieza",
-"prioridad": "Media",
-"frase": "quedaron migajas y servilletas en {A} después del desayuno"
-},
-{
-"tipo": "Limpieza",
-"prioridad": "Media",
-"frase": "el mingitorio de {A} huele espantoso"
-},
-{
-"tipo": "Limpieza",
-"prioridad": "Media",
-"frase": "pasen el trapeador por {A}, está lleno de pisadas"
-},
-{
-"tipo": "Limpieza",
-"prioridad": "Media",
-"frase": "tiraron salsa en la pared de {A}"
-},
-{
-"tipo": "Limpieza",
-"prioridad": "Alta",
-"frase": "regaron aceite en la entrada de {A} y una señora se fue de espaldas"
-},
-{
-"tipo": "Limpieza",
-"prioridad": "Media",
-"frase": "no hay con qué secarse las manos en {A}"
-},
-{
-"tipo": "Limpieza",
-"prioridad": "Baja",
-"frase": "cuando se pueda quiten el polvo de los estantes de {A}"
-},
-{
-"tipo": "Limpieza",
-"prioridad": "Media",
-"frase": "las palomas dejaron un batidero en {A}"
-},
-{
-"tipo": "Mantenimiento",
-"prioridad": "Media",
-"frase": "la persiana de {A} se trabó a la mitad"
-},
-{
-"tipo": "Mantenimiento",
-"prioridad": "Media",
-"frase": "el calentador de {A} hace ruido raro"
-},
-{
-"tipo": "Mantenimiento",
-"prioridad": "Media",
-"frase": "se zafó la agarradera de la puerta de {A}"
-},
-{
-"tipo": "Mantenimiento",
-"prioridad": "Media",
-"frase": "no jala el internet ni los contactos en {A}"
-},
-{
-"tipo": "Mantenimiento",
-"prioridad": "Media",
-"frase": "hay una mancha de humedad que va creciendo en {A}"
-},
-{
-"tipo": "Mantenimiento",
-"prioridad": "Alta",
-"frase": "el poste de {A} está a nada de caerse encima de los carros"
-},
-{
-"tipo": "Mantenimiento",
-"prioridad": "Alta",
-"frase": "dos personas llevan rato sin poder salir del ascensor de {A}"
-},
-{
-"tipo": "Mantenimiento",
-"prioridad": "Alta",
-"frase": "el tablero de {A} está echando lumbre"
-},
-{
-"tipo": "Mantenimiento",
-"prioridad": "Alta",
-"frase": "se tronó la tubería de {A} y parece alberca"
-},
-{
-"tipo": "Mantenimiento",
-"prioridad": "Media",
-"frase": "la lámpara de {A} zumba"
-},
-{
-"tipo": "Mantenimiento",
-"prioridad": "Baja",
-"frase": "el buzón de {A} está chueco, cuando gusten"
-},
-{
-"tipo": "Mantenimiento",
-"prioridad": "Media",
-"frase": "la bomba de {A} no sube el agua"
-},
-{
-"tipo": "Seguridad",
-"prioridad": "Alta",
-"frase": "un muchacho está golpeando los vidrios de {A} con una piedra"
-},
-{
-"tipo": "Seguridad",
-"prioridad": "Alta",
-"frase": "se está ahogando un niño con comida en {A}"
-},
-{
-"tipo": "Seguridad",
-"prioridad": "Alta",
-"frase": "una señora se quedó privada en {A}"
-},
-{
-"tipo": "Seguridad",
-"prioridad": "Alta",
-"frase": "están vendiendo droga en {A}"
-},
-{
-"tipo": "Seguridad",
-"prioridad": "Alta",
-"frase": "un sujeto se le fue encima al guardia de {A}"
-},
-{
-"tipo": "Seguridad",
-"prioridad": "Alta",
-"frase": "alguien anda abriendo los coches en {A}"
-},
-{
-"tipo": "Seguridad",
-"prioridad": "Alta",
-"frase": "un compañero se cayó de la escalera en {A} y le sale mucha sangre"
-},
-{
-"tipo": "Seguridad",
-"prioridad": "Alta",
-"frase": "nos están apuntando con algo desde {A}"
-},
-{
-"tipo": "Seguridad",
-"prioridad": "Alta",
-"frase": "un señor le está gritando y jalando el brazo a su esposa en {A}"
-},
-{
-"tipo": "Seguridad",
-"prioridad": "Alta",
-"frase": "hay una víbora en {A}"
-},
-{
-"tipo": "Objeto perdido",
-"prioridad": "Media",
-"frase": "dejaron unos zapatos en {A}"
-},
-{
-"tipo": "Objeto perdido",
-"prioridad": "Media",
-"frase": "alguien tiene mi cargador? lo conecté en {A}"
-},
-{
-"tipo": "Objeto perdido",
-"prioridad": "Media",
-"frase": "en {A} hay una cartera sin dueño"
-},
-{
-"tipo": "Objeto perdido",
-"prioridad": "Media",
-"frase": "se me fue la pulsera por {A}"
-},
-{
-"tipo": "Objeto perdido",
-"prioridad": "Media",
-"frase": "un papá busca el osito de su hija, estuvieron en {A}"
-},
-{
-"tipo": "Objeto perdido",
-"prioridad": "Media",
-"frase": "guardé un usb que estaba tirado en {A}"
-},
-{
-"tipo": "Objeto perdido",
-"prioridad": "Media",
-"frase": "mi abrigo se quedó en el respaldo de una silla en {A}"
-},
-{
-"tipo": "Otro",
-"prioridad": "Media",
-"frase": "hoy sí hay clases?"
-},
-{
-"tipo": "Otro",
-"prioridad": "Media",
-"frase": "ya me atendieron, son bien amables"
-},
-{
-"tipo": "Otro",
-"prioridad": "Media",
-"frase": "le pregunto a mi jefa y les aviso"
-},
-{
-"tipo": "Otro",
-"prioridad": "Media",
-"frase": "préstamos sin aval, llama ya"
-},
-{
-"tipo": "Otro",
-"prioridad": "Media",
-"frase": "cómo saco cita para vacaciones"
-},
-{
-"tipo": "Otro",
-"prioridad": "Media",
-"frase": "equis, ya lo vi"
-},
-{
-"tipo": "Otro",
-"prioridad": "Media",
-"frase": "oigan y lo que les pedí el martes?"
-},
-{
-"tipo": "Otro",
-"prioridad": "Media",
-"frase": "te equivocaste de número"
-}
+{"tipo": "Falta garrafón", "prioridad": "Media", "frase": "no hemos podido tomar agua en {A}, sigue el envase vacío"},
+{"tipo": "Falta garrafón", "prioridad": "Media", "frase": "échenle agua al enfriador de {A}"},
+{"tipo": "Falta garrafón", "prioridad": "Media", "frase": "pusieron el letrero de sin servicio en el dispensador de {A}, ya no tiene"},
+{"tipo": "Falta garrafón", "prioridad": "Media", "frase": "no es para hoy, pero hace falta otro garrafón en {A}"},
+{"tipo": "Falta garrafón", "prioridad": "Media", "frase": "se llevaron el garrafón de {A} y no regresaron otro"},
+{"tipo": "Falta garrafón", "prioridad": "Alta", "frase": "los corredores llegaron deshidratados a {A} y no hay nada que darles"},
+{"tipo": "Falta garrafón", "prioridad": "Baja", "frase": "en {A} van a necesitar agua hasta el jueves"},
+{"tipo": "Falta garrafón", "prioridad": "Media", "frase": "todos bajan por agua porque en {A} no hay"},
+{"tipo": "Traslado", "prioridad": "Media", "frase": "quién me echa la mano con unas macetas, de {A} a {B}"},
+{"tipo": "Traslado", "prioridad": "Media", "frase": "el proveedor dejó las tarimas en {A} pero iban a {B}"},
+{"tipo": "Traslado", "prioridad": "Media", "frase": "súbanme las carpetas de {A} a {B}"},
+{"tipo": "Traslado", "prioridad": "Media", "frase": "traigan a {B} el horno que está en {A}"},
+{"tipo": "Traslado", "prioridad": "Media", "frase": "una abuelita se cansó en {A} y necesita llegar a {B}"},
+{"tipo": "Traslado", "prioridad": "Alta", "frase": "la camilla está en {A} y la piden en {B}, ya"},
+{"tipo": "Traslado", "prioridad": "Baja", "frase": "luego recojan el pódium de {A} y guárdenlo en {B}"},
+{"tipo": "Traslado", "prioridad": "Media", "frase": "hay que repartir los uniformes que están en {A}, llévenlos a {B}"},
+{"tipo": "Evento", "prioridad": "Media", "frase": "apoyen con el registro de asistentes al seminario en {A}"},
+{"tipo": "Evento", "prioridad": "Media", "frase": "el conjunto musical llega a las 4 a {A}, denles dónde conectar"},
+{"tipo": "Evento", "prioridad": "Media", "frase": "hacen falta 12 mesas redondas en {A} para la cena"},
+{"tipo": "Evento", "prioridad": "Media", "frase": "ya pueden desarmar la carpa de {A}"},
+{"tipo": "Evento", "prioridad": "Media", "frase": "van a rifar cosas en {A} y piden un micrófono"},
+{"tipo": "Evento", "prioridad": "Alta", "frase": "empieza el homenaje en {A} en nada y no han puesto el sonido"},
+{"tipo": "Evento", "prioridad": "Media", "frase": "cancelaron la plática de {A}, guarden las sillas"},
+{"tipo": "Evento", "prioridad": "Baja", "frase": "en febrero hay torneo de ajedrez en {A}"},
+{"tipo": "Limpieza", "prioridad": "Media", "frase": "se les volteó el bote de basura en {A}"},
+{"tipo": "Limpieza", "prioridad": "Media", "frase": "quedaron migajas y servilletas en {A} después del desayuno"},
+{"tipo": "Limpieza", "prioridad": "Media", "frase": "el mingitorio de {A} huele espantoso"},
+{"tipo": "Limpieza", "prioridad": "Media", "frase": "pasen el trapeador por {A}, está lleno de pisadas"},
+{"tipo": "Limpieza", "prioridad": "Media", "frase": "tiraron salsa en la pared de {A}"},
+{"tipo": "Limpieza", "prioridad": "Alta", "frase": "regaron aceite en la entrada de {A} y una señora se fue de espaldas"},
+{"tipo": "Limpieza", "prioridad": "Media", "frase": "no hay con qué secarse las manos en {A}"},
+{"tipo": "Limpieza", "prioridad": "Baja", "frase": "cuando se pueda quiten el polvo de los estantes de {A}"},
+{"tipo": "Limpieza", "prioridad": "Media", "frase": "las palomas dejaron un batidero en {A}"},
+{"tipo": "Mantenimiento", "prioridad": "Media", "frase": "la persiana de {A} se trabó a la mitad"},
+{"tipo": "Mantenimiento", "prioridad": "Media", "frase": "el calentador de {A} hace ruido raro"},
+{"tipo": "Mantenimiento", "prioridad": "Media", "frase": "se zafó la agarradera de la puerta de {A}"},
+{"tipo": "Mantenimiento", "prioridad": "Media", "frase": "no jala el internet ni los contactos en {A}"},
+{"tipo": "Mantenimiento", "prioridad": "Media", "frase": "hay una mancha de humedad que va creciendo en {A}"},
+{"tipo": "Mantenimiento", "prioridad": "Alta", "frase": "el poste de {A} está a nada de caerse encima de los carros"},
+{"tipo": "Mantenimiento", "prioridad": "Alta", "frase": "dos personas llevan rato sin poder salir del ascensor de {A}"},
+{"tipo": "Mantenimiento", "prioridad": "Alta", "frase": "el tablero de {A} está echando lumbre"},
+{"tipo": "Mantenimiento", "prioridad": "Alta", "frase": "se tronó la tubería de {A} y parece alberca"},
+{"tipo": "Mantenimiento", "prioridad": "Media", "frase": "la lámpara de {A} zumba"},
+{"tipo": "Mantenimiento", "prioridad": "Baja", "frase": "el buzón de {A} está chueco, cuando gusten"},
+{"tipo": "Mantenimiento", "prioridad": "Media", "frase": "la bomba de {A} no sube el agua"},
+{"tipo": "Seguridad", "prioridad": "Alta", "frase": "un muchacho está golpeando los vidrios de {A} con una piedra"},
+{"tipo": "Seguridad", "prioridad": "Alta", "frase": "se está ahogando un niño con comida en {A}"},
+{"tipo": "Seguridad", "prioridad": "Alta", "frase": "una señora se quedó privada en {A}"},
+{"tipo": "Seguridad", "prioridad": "Alta", "frase": "están vendiendo droga en {A}"},
+{"tipo": "Seguridad", "prioridad": "Alta", "frase": "un sujeto se le fue encima al guardia de {A}"},
+{"tipo": "Seguridad", "prioridad": "Alta", "frase": "alguien anda abriendo los coches en {A}"},
+{"tipo": "Seguridad", "prioridad": "Alta", "frase": "un compañero se cayó de la escalera en {A} y le sale mucha sangre"},
+{"tipo": "Seguridad", "prioridad": "Alta", "frase": "nos están apuntando con algo desde {A}"},
+{"tipo": "Seguridad", "prioridad": "Alta", "frase": "un señor le está gritando y jalando el brazo a su esposa en {A}"},
+{"tipo": "Seguridad", "prioridad": "Alta", "frase": "hay una víbora en {A}"},
+{"tipo": "Objeto perdido", "prioridad": "Media", "frase": "dejaron unos zapatos en {A}"},
+{"tipo": "Objeto perdido", "prioridad": "Media", "frase": "alguien tiene mi cargador? lo conecté en {A}"},
+{"tipo": "Objeto perdido", "prioridad": "Media", "frase": "en {A} hay una cartera sin dueño"},
+{"tipo": "Objeto perdido", "prioridad": "Media", "frase": "se me fue la pulsera por {A}"},
+{"tipo": "Objeto perdido", "prioridad": "Media", "frase": "un papá busca el osito de su hija, estuvieron en {A}"},
+{"tipo": "Objeto perdido", "prioridad": "Media", "frase": "guardé un usb que estaba tirado en {A}"},
+{"tipo": "Objeto perdido", "prioridad": "Media", "frase": "mi abrigo se quedó en el respaldo de una silla en {A}"},
+{"tipo": "Otro", "prioridad": "Media", "frase": "hoy sí hay clases?"},
+{"tipo": "Otro", "prioridad": "Media", "frase": "ya me atendieron, son bien amables"},
+{"tipo": "Otro", "prioridad": "Media", "frase": "le pregunto a mi jefa y les aviso"},
+{"tipo": "Otro", "prioridad": "Media", "frase": "préstamos sin aval, llama ya"},
+{"tipo": "Otro", "prioridad": "Media", "frase": "cómo saco cita para vacaciones"},
+{"tipo": "Otro", "prioridad": "Media", "frase": "equis, ya lo vi"},
+{"tipo": "Otro", "prioridad": "Media", "frase": "oigan y lo que les pedí el martes?"},
+{"tipo": "Otro", "prioridad": "Media", "frase": "te equivocaste de número"},
+{"tipo": "Falta garrafón", "prioridad": "Media", "frase": "compas, en {A} estamos a secas, no hay ni para un vaso"},
+{"tipo": "Falta garrafón", "prioridad": "Media", "frase": "buenas, se podrá que surtan de agua a {A} antes del mediodía"},
+{"tipo": "Falta garrafón", "prioridad": "Media", "frase": "la dotación de agua de {A} nunca llegó"},
+{"tipo": "Falta garrafón", "prioridad": "Media", "frase": "al dispensador de {A} le entra puro aire"},
+{"tipo": "Falta garrafón", "prioridad": "Media", "frase": "traigo a doce voluntarios en {A} y nada que tomar"},
+{"tipo": "Falta garrafón", "prioridad": "Media", "frase": "se rompió el tapón del garrafón en {A} y ya nadie quiere de ahí"},
+{"tipo": "Falta garrafón", "prioridad": "Media", "frase": "nos quedamos en ceros de agua acá en {A}"},
+{"tipo": "Falta garrafón", "prioridad": "Media", "frase": "le faltan dos botellones a {A} según la lista"},
+{"tipo": "Falta garrafón", "prioridad": "Media", "frase": "repartieron agua en todos lados menos en {A}"},
+{"tipo": "Falta garrafón", "prioridad": "Media", "frase": "hace rato pedimos agua en {A} y no sube nadie"},
+{"tipo": "Falta garrafón", "prioridad": "Media", "frase": "quedó pendiente el garrafón de {A}"},
+{"tipo": "Falta garrafón", "prioridad": "Media", "frase": "el agua de {A} trae animalitos, no se puede tomar"},
+{"tipo": "Falta garrafón", "prioridad": "Alta", "frase": "un corredor está muy deshidratado en {A} y no hay agua, apúrenle"},
+{"tipo": "Falta garrafón", "prioridad": "Baja", "frase": "en la semana dejen uno o dos garrafones de repuesto en {A}"},
+{"tipo": "Traslado", "prioridad": "Media", "frase": "el archivero gris de {A} ahora le toca a {B}"},
+{"tipo": "Traslado", "prioridad": "Media", "frase": "me urge no, pero hoy sí hay que llevar los libros de {A} a {B}"},
+{"tipo": "Traslado", "prioridad": "Media", "frase": "hay tres bultos de papel en {A}, su destino es {B}"},
+{"tipo": "Traslado", "prioridad": "Media", "frase": "échenme la mano con un ropero, sale de {A} y entra a {B}"},
+{"tipo": "Traslado", "prioridad": "Media", "frase": "acaba de llegar equipo médico a {A} y va para {B}"},
+{"tipo": "Traslado", "prioridad": "Media", "frase": "una visitante ciega necesita que la guíen de {A} a {B}"},
+{"tipo": "Traslado", "prioridad": "Media", "frase": "las colchonetas del gimnasio están en {A}, súbanlas a {B}"},
+{"tipo": "Traslado", "prioridad": "Media", "frase": "intercambien las mesas de {A} con las de {B}"},
+{"tipo": "Traslado", "prioridad": "Media", "frase": "se ocupan cuatro personas para mover una estatua de {A} a {B}"},
+{"tipo": "Traslado", "prioridad": "Media", "frase": "pasar tres pantallas de {A} hacia {B} con cuidado"},
+{"tipo": "Traslado", "prioridad": "Media", "frase": "que el chofer recoja a la maestra en {A} y la deje en {B}"},
+{"tipo": "Traslado", "prioridad": "Media", "frase": "el pedido de papelería se queda en {B}, ahorita está en {A}"},
+{"tipo": "Traslado", "prioridad": "Alta", "frase": "el doctor está en {B} y su maletín en {A}, llévenselo volando que hay un herido"},
+{"tipo": "Traslado", "prioridad": "Baja", "frase": "el piano de {A} se va a {B} algún día de estos"},
+{"tipo": "Evento", "prioridad": "Media", "frase": "los del ballet van a ensayar en {A} a las 5"},
+{"tipo": "Evento", "prioridad": "Media", "frase": "se inaugura el mural en {A}, falta el listón y las tijeras"},
+{"tipo": "Evento", "prioridad": "Media", "frase": "a cuántos les damos silla en {A}? vienen los papás de primero"},
+{"tipo": "Evento", "prioridad": "Media", "frase": "ocupan el cañón y la laptop en {A} para la exposición de tesis"},
+{"tipo": "Evento", "prioridad": "Media", "frase": "el jurado se sienta al frente en {A}, pongan una mesa larga"},
+{"tipo": "Evento", "prioridad": "Media", "frase": "hoy toca karaoke en {A}, dejen listo el sonido"},
+{"tipo": "Evento", "prioridad": "Media", "frase": "la verbena se recorre a las 7 en {A}"},
+{"tipo": "Evento", "prioridad": "Media", "frase": "dejen un pasillo en medio de las sillas de {A} para la entrega de diplomas"},
+{"tipo": "Evento", "prioridad": "Media", "frase": "necesitamos quien reciba a los ponentes en {A}"},
+{"tipo": "Evento", "prioridad": "Media", "frase": "desarmen el escenario de {A}, ya se acabó todo"},
+{"tipo": "Evento", "prioridad": "Media", "frase": "vienen de otra escuela a un torneo de ajedrez en {A}, 20 mesas"},
+{"tipo": "Evento", "prioridad": "Media", "frase": "el mago pide una mesita y luz baja en {A}"},
+{"tipo": "Evento", "prioridad": "Alta", "frase": "la obra ya empezó en {A} y se quedaron a oscuras los actores"},
+{"tipo": "Evento", "prioridad": "Alta", "frase": "ya están sentados todos en {A} y el micrófono está muerto"},
+{"tipo": "Evento", "prioridad": "Baja", "frase": "en abril habrá un encuentro de poetas en {A}"},
+{"tipo": "Limpieza", "prioridad": "Media", "frase": "{A} quedó hecho un muladar"},
+{"tipo": "Limpieza", "prioridad": "Media", "frase": "se regaron palomitas por todo {A}"},
+{"tipo": "Limpieza", "prioridad": "Media", "frase": "los excusados de {A} están tapizados de mugre"},
+{"tipo": "Limpieza", "prioridad": "Media", "frase": "hace falta una barrida en {A}"},
+{"tipo": "Limpieza", "prioridad": "Media", "frase": "alguien pisó popó y embarró todo {A}"},
+{"tipo": "Limpieza", "prioridad": "Media", "frase": "se volteó una charola de gelatinas en {A}"},
+{"tipo": "Limpieza", "prioridad": "Media", "frase": "en {A} hay un tufo insoportable"},
+{"tipo": "Limpieza", "prioridad": "Media", "frase": "las ventanas de {A} ya ni dejan pasar la luz de lo sucias"},
+{"tipo": "Limpieza", "prioridad": "Media", "frase": "se terminó el jabón de manos en {A}"},
+{"tipo": "Limpieza", "prioridad": "Media", "frase": "hay servilletas y platos regados en {A}"},
+{"tipo": "Limpieza", "prioridad": "Media", "frase": "la tarja de {A} está llena de trastes con comida"},
+{"tipo": "Limpieza", "prioridad": "Media", "frase": "los botes de {A} están a reventar"},
+{"tipo": "Limpieza", "prioridad": "Alta", "frase": "se quebró un garrafón de vidrio en {A} y una niña ya se cortó"},
+{"tipo": "Limpieza", "prioridad": "Alta", "frase": "regaron cera líquida en {A}, ya se cayeron dos personas"},
+{"tipo": "Limpieza", "prioridad": "Baja", "frase": "cuando les quede un hueco pasen un trapo a los estantes de {A}"},
+{"tipo": "Mantenimiento", "prioridad": "Media", "frase": "se zafó el cable del ratón y ya no sirve la computadora de {A}"},
+{"tipo": "Mantenimiento", "prioridad": "Media", "frase": "el retrete de {A} se quedó sin tapa"},
+{"tipo": "Mantenimiento", "prioridad": "Media", "frase": "la llave de {A} gotea y gotea"},
+{"tipo": "Mantenimiento", "prioridad": "Media", "frase": "se despintó la señal de {A}"},
+{"tipo": "Mantenimiento", "prioridad": "Media", "frase": "la cortina eléctrica de {A} se quedó a la mitad"},
+{"tipo": "Mantenimiento", "prioridad": "Media", "frase": "se fueron dos de las tres lámparas de {A}"},
+{"tipo": "Mantenimiento", "prioridad": "Media", "frase": "no hay agua caliente en {A}"},
+{"tipo": "Mantenimiento", "prioridad": "Media", "frase": "el sillón de {A} tiene un resorte salido"},
+{"tipo": "Mantenimiento", "prioridad": "Media", "frase": "se partió el vidrio de la vitrina de {A}"},
+{"tipo": "Mantenimiento", "prioridad": "Media", "frase": "el microondas de {A} da vueltas pero no calienta"},
+{"tipo": "Mantenimiento", "prioridad": "Media", "frase": "hay una filtración en la esquina de {A}"},
+{"tipo": "Mantenimiento", "prioridad": "Media", "frase": "el semáforo del estacionamiento de {A} no cambia"},
+{"tipo": "Mantenimiento", "prioridad": "Alta", "frase": "está cayendo agua sobre el tablero eléctrico de {A}"},
+{"tipo": "Mantenimiento", "prioridad": "Alta", "frase": "crujió la loza de {A} y se abrió una grieta grandota"},
+{"tipo": "Mantenimiento", "prioridad": "Alta", "frase": "quedaron dos señoras metidas en el elevador de {A}"},
+{"tipo": "Mantenimiento", "prioridad": "Baja", "frase": "algún día habría que resanar la pared de {A}"},
+{"tipo": "Mantenimiento", "prioridad": "Baja", "frase": "la bisagra de {A} hace ruido, no es nada serio"},
+{"tipo": "Seguridad", "prioridad": "Alta", "frase": "unos muchachos traen un pleito en {A} y uno sacó una botella"},
+{"tipo": "Seguridad", "prioridad": "Alta", "frase": "una señora perdió de vista a su nieto en {A}"},
+{"tipo": "Seguridad", "prioridad": "Alta", "frase": "hay un joven en el suelo de {A}, no abre los ojos"},
+{"tipo": "Seguridad", "prioridad": "Alta", "frase": "se nos metieron a {A} en la noche y se robaron la caja"},
+{"tipo": "Seguridad", "prioridad": "Alta", "frase": "un señor le está gritando a una empleada en {A} y no se calma"},
+{"tipo": "Seguridad", "prioridad": "Alta", "frase": "están tratando de abrir a la fuerza la puerta de {A}"},
+{"tipo": "Seguridad", "prioridad": "Alta", "frase": "un tipo con capucha anda viendo los coches en {A}"},
+{"tipo": "Seguridad", "prioridad": "Alta", "frase": "a un viejito le falta el aire en {A}"},
+{"tipo": "Seguridad", "prioridad": "Alta", "frase": "le aventaron algo a una muchacha en {A} y está sangrando de la ceja"},
+{"tipo": "Seguridad", "prioridad": "Alta", "frase": "un trabajador se cayó del andamio en {A}"},
+{"tipo": "Seguridad", "prioridad": "Alta", "frase": "encontramos un cilindro con cables en {A}"},
+{"tipo": "Seguridad", "prioridad": "Alta", "frase": "un ex empleado llegó a {A} amenazando con quemar todo"},
+{"tipo": "Seguridad", "prioridad": "Alta", "frase": "un señor sin playera anda correteando gente en {A}"},
+{"tipo": "Seguridad", "prioridad": "Alta", "frase": "me jalonearon la bolsa saliendo de {A}"},
+{"tipo": "Seguridad", "prioridad": "Alta", "frase": "una alumna dice que un hombre la siguió hasta {A}"},
+{"tipo": "Seguridad", "prioridad": "Alta", "frase": "un niño de tres años está solito en {A}"},
+{"tipo": "Seguridad", "prioridad": "Alta", "frase": "alguien trae un taladro y está botando la chapa de {A}"},
+{"tipo": "Seguridad", "prioridad": "Alta", "frase": "un chavo se tomó algo y está muy mal en {A}"},
+{"tipo": "Objeto perdido", "prioridad": "Media", "frase": "se me hace que dejé el cargador en {A}"},
+{"tipo": "Objeto perdido", "prioridad": "Media", "frase": "una cartera con dinero apareció debajo de una banca en {A}"},
+{"tipo": "Objeto perdido", "prioridad": "Media", "frase": "perdí el zarcillo de mi abuela en {A}"},
+{"tipo": "Objeto perdido", "prioridad": "Media", "frase": "hay un maletín con documentos en {A}, viene con nombre"},
+{"tipo": "Objeto perdido", "prioridad": "Media", "frase": "mi hija no trae su chaleco, lo dejó en {A}"},
+{"tipo": "Objeto perdido", "prioridad": "Media", "frase": "tengo un rosario que recogí en {A}"},
+{"tipo": "Objeto perdido", "prioridad": "Media", "frase": "nos dejaron encargado un bolso, estaba en {A}"},
+{"tipo": "Objeto perdido", "prioridad": "Media", "frase": "olvidé una carpeta con facturas en {A}"},
+{"tipo": "Objeto perdido", "prioridad": "Media", "frase": "el conductor halló un teléfono en {A}"},
+{"tipo": "Objeto perdido", "prioridad": "Media", "frase": "alguien vino por el casco que estaba en {A}?"},
+{"tipo": "Objeto perdido", "prioridad": "Media", "frase": "se quedó una andadera en {A}"},
+{"tipo": "Objeto perdido", "prioridad": "Media", "frase": "busco un cuaderno de pasta dura que perdí en {A}"},
+{"tipo": "Objeto perdido", "prioridad": "Media", "frase": "un señor dejó sus llaves puestas en {A}, yo las tengo"},
+{"tipo": "Objeto perdido", "prioridad": "Media", "frase": "a quién le entrego una tarjeta del metro que hallé en {A}"},
+{"tipo": "Otro", "prioridad": "Media", "frase": "ya mandé la solicitud, quedo al pendiente"},
+{"tipo": "Otro", "prioridad": "Media", "frase": "a qué hora llega el director"},
+{"tipo": "Otro", "prioridad": "Media", "frase": "hay estacionamiento para bicicletas?"},
+{"tipo": "Otro", "prioridad": "Media", "frase": "qué días descansan"},
+{"tipo": "Otro", "prioridad": "Media", "frase": "les deseo un excelente inicio de semana"},
+{"tipo": "Otro", "prioridad": "Media", "frase": "dónde se paga la colegiatura"},
+{"tipo": "Otro", "prioridad": "Media", "frase": "gracias por la ayuda con las cajas"},
+{"tipo": "Otro", "prioridad": "Media", "frase": "eso no me toca a mí"},
+{"tipo": "Otro", "prioridad": "Media", "frase": "ahí les va la foto"},
+{"tipo": "Otro", "prioridad": "Media", "frase": "cámbiame al otro grupo"},
+{"tipo": "Otro", "prioridad": "Media", "frase": "inversión segura, duplique su dinero"},
+{"tipo": "Otro", "prioridad": "Media", "frase": "ya me atendieron, gracias"},
+{"tipo": "Otro", "prioridad": "Media", "frase": "quién gana hoy?"},
+{"tipo": "Otro", "prioridad": "Media", "frase": "mañana les confirmo"},
+{"tipo": "Otro", "prioridad": "Media", "frase": "pueden repetir? se cortó"},
+{"tipo": "Otro", "prioridad": "Media", "frase": "recibimos su queja, le daremos seguimiento"},
+{"tipo": "Otro", "prioridad": "Media", "frase": "cuándo sale la convocatoria"},
+{"tipo": "Otro", "prioridad": "Media", "frase": "nel, así déjalo"}
 ]

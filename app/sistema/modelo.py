@@ -1,6 +1,6 @@
 """Red neuronal que clasifica cada mensaje.
 
-Arquitectura (una red por campo: tipo, área, persona y prioridad):
+El tipo y la prioridad los decide tema.py, que mira solo de qué trata el mensaje. El área y la persona, una red por campo:
 
     texto ──► normalizar (minúsculas, sin acentos)
           ──► TF-IDF de n-gramas de caracteres (2-5)   ← tolera errores de dedo y abreviaturas
@@ -31,7 +31,7 @@ from sklearn.model_selection import train_test_split
 from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import FeatureUnion
 
-from . import palabras, sintetico
+from . import palabras, sintetico, tema
 from .catalogos import CAMPOS_IA, UMBRAL_CONFIANZA
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -41,7 +41,7 @@ RUTA_EJEMPLOS = RAIZ / "datos" / "ejemplos_manuales.json"   # 20 mensajes escrit
 RUTA_EXAMEN = RAIZ / "datos" / "examen.json"     # mensajes variados con su respuesta: decide si una red nueva es mejor
 PESO_CORRECCION = 4                              # cada corrección humana cuenta hasta como 4 ejemplos (ver _pesar)
 PESO_PISTA = 1.6                                 # cuánto empuja cada palabra propia de un tipo (ver palabras.py)
-VOCABULARIO = 3                                  # súbelo al cambiar sintetico.py: las redes guardadas antes se vuelven a entrenar
+VOCABULARIO = 4                                  # súbelo al cambiar sintetico.py: las redes guardadas antes se vuelven a entrenar
 
 
 def normalizar(t: str) -> str:
@@ -86,6 +86,7 @@ class Clasificador:
     def __init__(self):
         self.vec = None
         self.redes = {}
+        self.tema = None                         # las redes guardadas por versiones anteriores no lo traen
         self.metricas = {}
 
     # ---------- entrenamiento ----------
@@ -101,12 +102,14 @@ class Clasificador:
         X = self.vec.fit_transform(textos)
         met = {"ejemplos_sinteticos": len(filas), "correcciones_humanas": len(correcciones),
                "prueba_sintetica": {}}
-        for campo in CAMPOS_IA:
+        for campo in ("area", "persona"):
             y = np.array([f[campo] for f in datos])
             red = _red().fit(X[tr], y[tr])
             _aligerar(red)
             self.redes[campo] = red
             met["prueba_sintetica"][campo] = round(float((red.predict(X[te]) == y[te]).mean()), 3)
+        self.tema = tema.Tema()
+        met["prueba_sintetica"] |= self.tema.entrenar(sintetico.frases_para_tema(), _pesar(correcciones), _aligerar)
         met["prueba_externa"] = self.evaluar_ejemplos()
         met["examen"] = self.examinar()
         met["vocabulario"] = VOCABULARIO
@@ -147,23 +150,28 @@ class Clasificador:
         return self.metricas.get("vocabulario", 1) < VOCABULARIO
 
     # ---------- predicción ----------
-    def predecir(self, texto: str) -> dict:
+    def predecir(self, texto: str, lugares: tuple = (), nombres: tuple = ()) -> dict:
+        """lugares y nombres: los que agregó el equipo, para que no estorben al decidir el tipo."""
         X = self.vec.transform([normalizar(texto)])
+        ps = {campo: (red.classes_, red.predict_proba(X)[0]) for campo, red in self.redes.items()}
+        if self.tema:
+            ps |= self.tema.predecir(texto, lugares, nombres)
         out = {}
-        for campo, red in self.redes.items():
-            p = red.predict_proba(X)[0]
+        for campo in (c for c in CAMPOS_IA if c in ps):
+            clases, p = ps[campo]
             if campo == "tipo" and (n := palabras.pistas(texto)):
-                p = p * np.exp([PESO_PISTA * min(3, n.get(str(k), 0)) for k in red.classes_])
+                p = p * np.exp([PESO_PISTA * min(3, n.get(str(k), 0)) for k in clases])
                 p = p / p.sum()
-            i = int(p.argmax())
             orden = p.argsort()[::-1][:3]
-            out[campo] = {"valor": str(red.classes_[i]), "confianza": float(p[i]),
-                          "alternativas": [[str(red.classes_[j]), round(float(p[j]), 3)] for j in orden]}
+            out[campo] = {"valor": str(clases[orden[0]]), "confianza": float(p[orden[0]]),
+                          "alternativas": [[str(clases[j]), round(float(p[j]), 3)] for j in orden]}
+            if campo == "prioridad":
+                out[campo]["alta"] = float(p[list(clases).index("Alta")]) if "Alta" in clases else 0.0
         return out
 
-    def clasificar(self, texto: str) -> dict:
+    def clasificar(self, texto: str, lugares: tuple = (), nombres: tuple = ()) -> dict:
         """Resultado listo para guardar: valores, confianza mínima y si hay que revisar."""
-        p = self.predecir(texto)
+        p = self.predecir(texto, lugares, nombres)
         conf = min(v["confianza"] for v in p.values())
         r = {c: v["valor"] for c, v in p.items()}
         r["confianza"] = round(conf, 3)
@@ -179,14 +187,14 @@ class Clasificador:
         for _, t in self.vec.transformer_list:   # scikit-learn guarda todo lo descartado: no se necesita
             if hasattr(t, "stop_words_"):
                 t.stop_words_ = None
-        joblib.dump({"vec": self.vec, "redes": self.redes, "metricas": self.metricas}, ruta, compress=3)
+        joblib.dump({"vec": self.vec, "redes": self.redes, "tema": self.tema, "metricas": self.metricas}, ruta, compress=3)
 
     @classmethod
     def cargar(cls, ruta: Path | None = None) -> "Clasificador":
         ruta = ruta or RUTA_MODELO
         d = joblib.load(ruta)
         c = cls()
-        c.vec, c.redes, c.metricas = d["vec"], d["redes"], d["metricas"]
+        c.vec, c.redes, c.tema, c.metricas = d["vec"], d["redes"], d.get("tema"), d["metricas"]
         return c
 
 
@@ -200,7 +208,7 @@ def entrenar_y_guardar(correcciones=None, n=sintetico.CUANTOS) -> Clasificador:
 
 
 def obtener() -> Clasificador:
-    """Carga el modelo reentrenado; si no hay, el que viene con el programa; si tampoco, lo entrena (≈20 s)."""
+    """Carga el modelo reentrenado; si no hay, el que viene con el programa; si tampoco, lo entrena (≈1 minuto)."""
     for ruta in (RUTA_MODELO, RUTA_BASE):
         if ruta.exists():
             try:

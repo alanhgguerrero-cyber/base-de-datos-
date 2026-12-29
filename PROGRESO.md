@@ -15,11 +15,11 @@ El sistema está construido, probado y corregido: los 21 problemas medibles que 
 | **Entorno de prueba** (438 reportes) | Botón *Ver con dos semanas de trabajo* en la demostración, o doble clic en `simulacion/Iniciar entorno de prueba.bat` | ✅ Listo |
 | **Sistema en la nube** (Render) | Se configura con `render.yaml` | ⏳ Preparado, sin publicar |
 
-**La demostración no es el sistema real.** Clasifica con reglas sencillas en vez de la red neuronal, no genera PDF ni Word, y lo que cambia cada visitante se queda solo en su navegador.
+**La demostración no es el sistema real.** Trae una versión pequeña de la IA, ya entrenada, que no sigue aprendiendo; no genera PDF ni Word, y lo que cambia cada visitante se queda solo en su navegador.
 
 ## Lo que ya funciona
 
-- **Clasificación automática:** una red neuronal reconoce tipo, persona y prioridad; el lugar se busca escrito en el mensaje. Si duda, pregunta. Aprende de las correcciones del equipo.
+- **Clasificación automática:** la IA reconoce tipo, persona y prioridad; el lugar se busca escrito en el mensaje. Entiende por significado: «se extravió un chamaco» es una emergencia y «se extravió una cobija», un objeto perdido. Si duda, pregunta. Aprende de las correcciones del equipo.
 - **Asignación automática:** cada reporte llega a quien atiende ese tipo, está de turno y tiene menos pendientes. Si alguien falta o nadie empieza una urgencia, se la pasa a otra persona.
 - **Apartado de Asignación:** muestra a cada persona con sus reportes; se cambian arrastrando.
 - **Compartir:** un reporte se envía a otras cuentas, con nota y permiso para verlo o cambiarlo, o como texto para WhatsApp.
@@ -37,17 +37,28 @@ El sistema está construido, probado y corregido: los 21 problemas medibles que 
 
 ## Qué se ha comprobado
 
-- **116 pruebas automáticas** aprobadas.
+- **141 pruebas automáticas** aprobadas.
 - **Dos semanas simuladas** (420 mensajes, once personas), repetidas tres veces con el equipo completo, con una falta diaria y con dos:
 
 | Urgencias resueltas en una hora | Versión anterior | Versión de ahora |
 |---|---|---|
-| Vienen las 11 personas | 32% | 54% |
-| Falta una cada día | 33% | 56% |
-| Faltan dos cada día | 24% | 47% |
+| Vienen las 11 personas | 54% | 56% |
+| Falta una cada día | 56% | 56% |
+| Faltan dos cada día | 47% | 54% |
 
-- **La IA, con frases que nunca vio:** acierta el tipo 80% (antes 47%), reconoce 78% de las urgencias (antes 38%) y da 4% de falsas alarmas (antes 12%). Son frases inventadas; con las reales puede salir distinto.
-- **Revisión a mano:** la necesita 35% de los reportes (antes 94%).
+  Los tiempos dependen más de cuánta gente hay que de la IA: diferencias de menos de 7 puntos pueden ser suerte.
+
+- **La IA, con 195 frases que nunca vio:**
+
+| | Versión anterior | Versión de ahora |
+|---|---|---|
+| Acierta el tipo | 78% | 92% |
+| Reconoce las urgencias | 87% | 95% |
+| Falsas alarmas | 12% | 6% |
+| Se equivoca sin preguntar | 4% | 3% |
+
+  Son frases inventadas; con las reales puede salir distinto. La demostración, que antes acertaba 29% con estas mismas frases, ahora acierta 88%.
+- **Revisión a mano:** la necesita 28% de los reportes (antes 35%).
 - **Cortes de luz:** 6 seguidos sin perder nada de lo confirmado.
 - **Demostración:** probada en computadora y celular, sin errores.
 
@@ -58,7 +69,7 @@ Los tiempos dependen de cómo se imaginó al equipo: sirven para comparar versio
 1. **Publicar en Render.** Requiere una cuenta y una tarjeta. Pasos en [`app/README.md`](app/README.md#ponerlo-en-la-nube-render).
 2. **Crear la cuenta de administrador,** agregar al equipo e indicar de cada persona qué atiende y en qué turno. De eso depende la asignación.
 3. **Completar las listas** de áreas, personas y tipos de reporte (se puede desde la pantalla).
-4. **Juntar unos 100 mensajes reales,** con los nombres cambiados. Es lo que más mejoraría la IA: todavía se le escapan urgencias escritas con palabras que no conoce.
+4. **Juntar unos 100 mensajes reales,** con los nombres cambiados. Es lo que más mejoraría la IA: hasta ahora todo lo que ha visto son frases inventadas.
 5. **Conectar Gmail y WhatsApp.** El sistema ya puede recibir sus mensajes; falta enlazar las cuentas. WhatsApp necesita la clave secreta de la app de Meta (`WHATSAPP_APP_SECRET`).
 6. **Decidir quién cubre noches y domingos:** son las urgencias más lentas.
 7. **Decidir si el repositorio sigue público** o vuelve a ser privado, con la demostración en uno aparte.

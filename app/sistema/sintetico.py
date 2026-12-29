@@ -214,7 +214,7 @@ def generar_uno(rng: random.Random) -> dict:
 
     # Área: los mensajes "Otro" casi nunca dicen lugar; los demás casi siempre.
     reales = [a for a in AREAS if a != "Sin especificar"]
-    sin_area = rng.random() < (0.85 if tipo == "Otro" else 0.12)
+    sin_area = "{" not in plantilla or rng.random() < (0.85 if tipo == "Otro" else 0.12)
     area = "Sin especificar" if sin_area else rng.choice(reales)
     if "{L0}" in plantilla and "{D}" not in plantilla:            # «el foco de {A} no prende»
         if sin_area:
@@ -300,7 +300,49 @@ def generar_uno(rng: random.Random) -> dict:
             "persona": persona, "prioridad": prioridad}
 
 
-CUANTOS = 13000            # ejemplos para entrenar
+MULETILLAS = ["eh oye mira es que ", "bueno pues fíjate que ", "este hola qué tal ", "pues nada que ", "oye ", "mira ", "les cuento que "]
+VECES = 6                  # cuántas versiones de cada frase ve la red que decide el tipo
+
+
+def frases_para_tema(veces: int = VECES, semilla: int = 1) -> list[dict]:
+    """Ejemplos para el tipo y la prioridad: cada plantilla y cada frase cuentan lo mismo. El lugar va como «zlugar» (ver tema.py)."""
+    rng, out = random.Random(semilla), []
+    todas = [(t, p.replace("{L0}", "{A}").replace("{D}", "{B}").replace("{L}", "en {A}"), None) for t, ps in PLANTILLAS.items() for p in ps]
+    todas += [(t, f, p) for t, fs in FRASES.items() for f, p in fs]
+    for grupo, (tipo, frase, fija) in enumerate(todas):
+        for _ in range(veces):
+            t, pri, r = frase, fija, rng.random()
+            if "{B}" not in t and r < .12:                                     # no dice dónde
+                t = t.replace(" en {A}", "").replace(" de {A}", "").replace("{A}", "")
+            elif "{B}" not in t and r < .24:
+                t = t.replace("{A}", rng.choice(OTROS_LUGARES))
+            t = t.replace("{A}", "zlugar").replace("{B}", "zlugar")
+            if pri is None:
+                r = rng.random()
+                if tipo == "Seguridad":
+                    pri = "Alta"
+                elif r < .15 and tipo != "Otro":
+                    t, pri = t + rng.choice(URG_ALTA), "Alta"
+                elif r < .25 and tipo != "Otro":
+                    t, pri = t + rng.choice(URG_BAJA), "Baja"
+                else:
+                    pri = "Alta" if tipo != "Otro" and palabras.urgencia(t)[0] == "Alta" else "Media"
+            if rng.random() < .6:                                              # como se escribe de verdad
+                for a, b in ((" que ", " q "), ("por favor", "x fa"), (" para ", " pa "), (" también", " tmb")):
+                    t = t.replace(a, b) if rng.random() < .25 else t
+                t = _error_de_dedo(t, rng)
+                t = rng.choice(MULETILLAS) + t if rng.random() < .12 else t
+            ps = t.split()
+            if len(ps) > 6 and rng.random() < .3:
+                ps.pop(rng.randrange(len(ps)))
+            t = " ".join(ps)
+            if rng.random() < .1:
+                t = rng.choice(INTRO).format(p=rng.choice(OTRAS_PERSONAS)) + t
+            out.append({"texto": t, "tipo": tipo, "prioridad": pri, "grupo": grupo})
+    return out
+
+
+CUANTOS = 13000            # ejemplos para la red que reconoce personas y lugares
 
 
 def generar(n: int = CUANTOS, semilla: int = 7) -> list[dict]:

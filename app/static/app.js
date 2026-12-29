@@ -1351,14 +1351,14 @@ async function dibujarModelo() {
   const barras = o => Object.entries(NOM).filter(([k]) => k in o).map(([k, t]) =>
     `<div class="met"><span>${t}</span><div class="t"><i style="width:${o[k] * 100}%"></i></div><em>${Math.round(o[k] * 100)}%</em></div>`).join("");
   $("hoja-modelo").innerHTML = `<div class="pag"><h2>Cómo clasifica la IA</h2>
-    <p class="sub">Una red neuronal lee cada mensaje y decide el tipo, el área, la persona y la prioridad. Se entrenó el ${esc(x.entrenado || "—")} con ${x.ejemplos_sinteticos || 0} mensajes sintéticos y ${x.correcciones_humanas || 0} correcciones del equipo, en ${x.segundos || "?"} s.</p>
+    <p class="sub">La IA quita saludos, nombres y lugares, entiende de qué trata el mensaje y decide el tipo y la urgencia. El lugar y la persona los busca escritos. Se entrenó el ${esc(x.entrenado || "—")} con ${x.ejemplos_sinteticos || 0} mensajes sintéticos y ${x.correcciones_humanas || 0} correcciones del equipo, en ${x.segundos || "?"} s.</p>
     <details class="caja"><summary><b>Detalles técnicos</b></summary><div class="arq" style="margin-top:10px">
-      <span>Mensaje</span><svg><use href="#i-flecha"/></svg><span>Normalizar (minúsculas, sin acentos)</span><svg><use href="#i-flecha"/></svg>
-      <span>TF-IDF de caracteres 2-5 + palabras 1-2</span><svg><use href="#i-flecha"/></svg><span>Perceptrón multicapa: 64 neuronas ReLU</span>
-      <svg><use href="#i-flecha"/></svg><span>Softmax por campo: tipo, área, persona, prioridad</span><svg><use href="#i-flecha"/></svg>
+      <span>Mensaje</span><svg><use href="#i-flecha"/></svg><span>Esencia: sin saludos, nombres ni lugares</span><svg><use href="#i-flecha"/></svg>
+      <span>Trozos de palabra, palabras y 40 conceptos (persona, romper, limpiar…)</span><svg><use href="#i-flecha"/></svg><span>Red neuronal de 64 neuronas + regresión logística, promediadas</span>
+      <svg><use href="#i-flecha"/></svg><span>Reglas de emergencia y búsqueda del lugar</span><svg><use href="#i-flecha"/></svg>
       <span>Confianza &lt; ${Math.round(CFG.umbral * 100)}% → revisión manual</span></div></details>
     <div class="dosc">
-      <div class="caja"><h3>Aciertos con mensajes de ejemplo que se apartaron</h3>${barras(ps)}</div>
+      <div class="caja"><h3>Aciertos con frases que se le escondieron</h3>${barras(ps)}<p class="sub">El tipo y la prioridad se miden con frases enteras que no vio al aprender: es lo más parecido a un mensaje nuevo.</p></div>
       <div class="caja"><h3>Aciertos con ${pe.n || 0} mensajes escritos a mano</h3>${barras(pe)}
         ${(pe.fallos || []).length ? `<ul class="fallos">${pe.fallos.map(f => `<li><b>${esc(NOM[f.campo])}</b>: dijo «${esc(f.predicho)}», era «${esc(f.esperado)}» — <small>${esc(f.mensaje)}</small></li>`).join("")}</ul>` : ""}</div>
     </div>

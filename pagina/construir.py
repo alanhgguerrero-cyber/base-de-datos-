@@ -14,7 +14,8 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
 ESTATICOS, DOCS = RAIZ / "app" / "static", RAIZ / "docs"
-sys.path.insert(0, str(RAIZ / "app"))
+sys.path[:0] = [str(RAIZ / "app"), str(RAIZ / "pagina")]
+import ia  # noqa: E402
 from sistema import asignacion, automata, catalogos, palabras  # noqa: E402
 
 AREAS = ["Edificio A", "Plaza Norte", "Plaza Sur", "Acceso 1", "Sin especificar"]
@@ -39,16 +40,17 @@ def main():
             t = t.replace(a, b)
         t = t.replace("/static/", "")
         if origen.suffix == ".html":
-            t = t.replace('<script src="tema.js"></script>', '<script src="tema.js"></script>\n<script src="config.js"></script>\n<script src="servidor.js"></script>')
+            t = t.replace('<script src="tema.js"></script>', '<script src="tema.js"></script>\n<script src="config.js"></script>\n<script src="ia.js"></script>\n<script src="servidor.js"></script>')
             t = t.replace("<head>", '<head>\n<meta name="robots" content="noindex">')
         (DOCS / origen.name).write_text(t, encoding="utf-8")
     config = {"tipos": catalogos.TIPOS, "areas": AREAS, "personas": PERSONAS, "prioridades": catalogos.PRIORIDADES,
               "canales": catalogos.CANALES, "estados": automata.ESTADOS, "buckets": catalogos.BUCKETS,
               "transiciones": {e: automata.siguientes(e) for e in automata.ESTADOS}, "eventos": automata.EVENTO_NOMBRE,
               "umbral": catalogos.UMBRAL_CONFIANZA, "objetivos": catalogos.TIEMPO_OBJETIVO_MIN, "proveedores": [], "revisar": asignacion.REVISAR,
-              "palabras": {"urgente": palabras._URGENTE.pattern, "no_urgente": palabras._NO_URGENTE.pattern, "sin_prisa": palabras._SIN_PRISA.pattern,
+              "palabras": {"persona_perdida": palabras.PERSONA_PERDIDA, "urgente": palabras._URGENTE.pattern, "no_urgente": palabras._NO_URGENTE.pattern, "sin_prisa": palabras._SIN_PRISA.pattern,
                            "pistas": {k: p.pattern for k, p in palabras._PISTAS.items()}}}
     (DOCS / "config.js").write_text("window.DEMO_CONFIG = " + json.dumps(config, ensure_ascii=False) + ";\n", encoding="utf-8")
+    (DOCS / "ia.js").write_text(ia.exportar(PRIVADOS), encoding="utf-8")
     for extra in ("servidor.js", "xlsx.mini.min.js", "prueba.json"):
         shutil.copy(RAIZ / "pagina" / extra, DOCS / extra)
     (DOCS / ".nojekyll").touch()

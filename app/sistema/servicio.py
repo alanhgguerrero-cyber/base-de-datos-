@@ -12,7 +12,7 @@ import time
 
 from difflib import SequenceMatcher
 
-from . import asignacion, automata, lugares, modelo, palabras, sintetico
+from . import asignacion, automata, lugares, modelo, palabras, sintetico, tema
 from .catalogos import BUCKETS, CAMPOS_IA, CANALES, UMBRAL_CONFIANZA, asignar_bucket, bandeja_de
 from .db import DB, limpiar
 from .modelo import normalizar
@@ -129,7 +129,8 @@ class Servicio:
         """La red neuronal, más los nombres que agregó el equipo: si el mensaje menciona uno, se usa
         desde ese momento, sin esperar a que la red se vuelva a entrenar."""
         texto = palabras.sin_pie(texto)
-        c, extra, dicho = self.ia.clasificar(texto), self.db.catalogo(), _palabras(texto)
+        extra, dicho = self.db.catalogo(), _palabras(texto)
+        c = self.ia.clasificar(texto, *(tuple(e["valor"] for e in extra if e["campo"] == k) for k in ("area", "persona")))
         det, listas = c["detalle"], self.opciones(extra)
         for k in ("tipo", "persona"):
             red, comodin = det[k]["valor"], CAMPOS_IA[k][-1]
@@ -151,6 +152,8 @@ class Servicio:
         det["area"] = {"valor": v or SE, "confianza": seguro or .4, "alternativas": [[v or SE, seguro or .4], *otros]}
         if det["persona"]["valor"] in sintetico.FORMAS_PERSONA and not lugares.menciona(texto, det["persona"]["valor"], sintetico.FORMAS_PERSONA[det["persona"]["valor"]]):
             det["persona"] = {"valor": SE, "confianza": .9, "alternativas": [[SE, .9]]}       # nadie con ese nombre en el mensaje
+        if det["persona"]["valor"] == SE and (p := tema.firmante(texto, sintetico.FORMAS_PERSONA)):
+            det["persona"] = {"valor": p, "confianza": .9, "alternativas": [[p, .9], [SE, .1]]}
         # urgencia: mandan las palabras; la red solo cuenta si está segura
         nivel, palabra = palabras.urgencia(texto)
         red = det["prioridad"]
@@ -158,8 +161,10 @@ class Servicio:
             nivel, palabra = "Alta", palabra or "Seguridad"
         if nivel:
             det["prioridad"] = {"valor": nivel, "confianza": 0.95, "alternativas": [[nivel, 0.95]], "por": palabra}
-        elif red["valor"] == "Baja" or red["valor"] == "Alta" and red["confianza"] < 0.5:      # perder una urgencia es peor que una falsa alarma
-            det["prioridad"] = {"valor": "Media", "confianza": 0.7, "alternativas": [["Media", 0.7], [red["valor"], 0.3]]}
+        else:                                          # perder una urgencia es peor que una falsa alarma
+            alta = red.get("alta", 0) >= tema.ALTA_DESDE
+            v, otro = ("Alta", "Media") if alta else ("Media", "Alta")
+            det["prioridad"] = {"valor": v, "confianza": 0.7, "alternativas": [[v, 0.7], [otro, 0.3]]}
         if det["persona"]["confianza"] < UMBRAL_CONFIANZA:            # mejor sin nombre que con el nombre de otra persona
             det["persona"] = {**det["persona"], "valor": SE}
         for k in CAMPOS_IA:

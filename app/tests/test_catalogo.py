@@ -108,8 +108,8 @@ def test_quitar_opciones():
 def test_si_la_red_propone_algo_que_ya_se_quito(monkeypatch):
     real = main.svc.ia.clasificar
 
-    def vieja(t):
-        c = real(t)
+    def vieja(t, *propios):
+        c = real(t, *propios)
         c["detalle"]["area"] = {"valor": "Edificio B", "confianza": .99, "alternativas": [["Edificio B", .99]]}
         return c
     monkeypatch.setattr(main.svc.ia, "clasificar", vieja)

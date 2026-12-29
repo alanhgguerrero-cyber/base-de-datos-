@@ -395,7 +395,7 @@ def crear(filas, historial, periodo="todo", metricas=None, desde=None, hasta=Non
     nom = {"tipo": "Tipo", "area": "Área", "persona": "Persona", "prioridad": "Prioridad"}
     lineas_ia = [
         ("Cómo se clasificó cada reporte", None),
-        ("Una red neuronal (perceptrón multicapa) lee cada mensaje y decide tipo, área, persona y prioridad.", 0),
+        ("La IA (una red neuronal y una regresión logística) lee cada mensaje y decide tipo, área, persona y prioridad.", 0),
         (f"Si su confianza queda por debajo de {round(UMBRAL_CONFIANZA * 100)}%, o no se entiende el tipo o el lugar, "
          "el reporte queda «Por revisar» para que una persona lo confirme.", 0),
         ("La IA solo clasifica: todos los números de este archivo se calculan con fórmulas sobre los datos.", 0),

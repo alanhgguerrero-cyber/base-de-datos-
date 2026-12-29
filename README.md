@@ -2,7 +2,7 @@
 
 Sistema para registrar, clasificar y dar seguimiento a los reportes de un área de trabajo: faltas de garrafón, traslados, eventos, limpieza, mantenimiento, etc. Los reportes llegan por correo, WhatsApp, radio o en persona.
 
-- Una **red neuronal en Python** clasifica cada mensaje por tipo, área, persona y prioridad.
+- Una **IA en Python** (red neuronal y regresión logística) clasifica cada mensaje por tipo, área, persona y prioridad.
 - Cada reporte **se asigna solo** a quien le toca, y se reacomoda cuando alguien falta.
 - Un **autómata** controla su estado.
 - El equipo trabaja en una **pantalla sencilla** o en una **lista completa** que no exige saber Excel (y tiene un modo Excel para quien lo prefiera).
@@ -32,7 +32,7 @@ python -m uvicorn main:app --port 8000
 
 - **En Windows** basta con doble clic en `app/Iniciar en Windows.bat`.
 - **La primera vez:**
-  - la red neuronal se entrena sola (uno o dos minutos);
+  - la IA se entrena sola (uno o dos minutos);
   - la ventana muestra un código de 6 dígitos para crear la cuenta de administrador.
 
 ## Qué incluye
@@ -50,7 +50,7 @@ python -m uvicorn main:app --port 8000
   - arrastrar un Excel descargado para continuar con esa hoja.
 - **Piloto automático:** asignación, respaldos, informe diario y reentrenamiento con control de calidad.
 - **Apariencia:** temas claro y oscuro, y animaciones que respetan la opción de «reducir movimiento».
-- **Pruebas y despliegue:** 116 pruebas automáticas (`cd app && python -m pytest -q`); listo para Render (`render.yaml`) o Docker.
+- **Pruebas y despliegue:** 141 pruebas automáticas (`cd app && python -m pytest -q`); listo para Render (`render.yaml`) o Docker.
 
 ## Página de demostración (GitHub Pages)
 
@@ -58,6 +58,10 @@ La carpeta [`docs/`](docs/) es la misma pantalla del sistema, pero funciona sola
 
 - Usa personas, lugares y reportes **inventados**. Lo que cada visitante cambia se guarda solo en su navegador.
 - El botón *Ver con dos semanas de trabajo* carga los 438 reportes del entorno de prueba.
-- Clasifica con reglas sencillas, no con la red neuronal, y no genera PDF ni Word. Excel, CSV y JSON sí se descargan.
+- Clasifica con una **versión pequeña de la IA** que cabe en el navegador (`pagina/ia.py`), y no genera PDF ni Word. Excel, CSV y JSON sí se descargan.
 - Para publicarla: *Settings → Pages → Deploy from a branch →* `main` *y* `/docs`. Una página publicada **la puede ver cualquiera**, y con una cuenta gratuita el repositorio tiene que ser público.
-- Si cambias la interfaz (`app/static/`), vuelve a crearla con `python pagina/construir.py`.
+- Si cambias la interfaz (`app/static/`) o enseñas algo nuevo a la IA, vuelve a crearla con `python pagina/construir.py`.
+
+## Créditos
+
+El diccionario de conceptos de la IA (`app/datos/conceptos.json`) se amplió con los parecidos entre palabras de [ConceptNet Numberbatch](https://github.com/commonsense/conceptnet-numberbatch) 19.08 (Speer, Chin y Havasi, 2017), con licencia [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.es). Ese archivo, y su copia dentro de `docs/ia.js`, se comparten con la misma licencia.

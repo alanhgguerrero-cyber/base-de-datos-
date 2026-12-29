@@ -52,7 +52,8 @@ def comparaciones(t):
             a, b = medir(antes), medir(t)
         except (KeyError, IndexError, TypeError, ZeroDivisionError):               # esa prueba no se corrió
             return
-        out.append((area, problema, texto(a), texto(b), bool(bien(b)), a != b))
+        if not bien(a) or not bien(b):                       # lo que estaba mal, o lo que se descompuso
+            out.append((area, problema, texto(a), texto(b), bool(bien(b)), a != b))
     mz = lambda t: [v for k, v in t["r"]["mezcla"].items() if "personas" in k]                                       # noqa: E731
     veneno = lambda t, k: t["r"]["veneno"][k]["rompe"]                                                                # noqa: E731
     fila("Seguridad", "Con varias personas a la vez, alguien recibe datos de otra o se le cierra la sesión (de 6 720 consultas)",
@@ -77,7 +78,7 @@ def comparaciones(t):
     fila("En equipo", "Reportes terminados que dicen cómo se resolvió", lambda t: round(100 * t["es"]["0"]["con_solucion"] / t["es"]["0"]["atendidos"]), lambda v: v >= 50, lambda v: f"{v}%")
     fila("Pantalla", "Un reporte nuevo no aparece al abrir la lista", lambda t: t["nav"]["verse_al_abrir_ms"][0] is None, texto=lambda v: "sí" if v else "no")
     fila("Pantalla", "Dice «no quedan urgentes» cuando sí quedan de otro día", lambda t: t["r"]["coherencia"]["niega_urgentes_de_ayer"], texto=lambda v: "sí" if v else "no")
-    return out
+    return [c for c in out if c[5]]                      # solo lo que cambió de una versión a otra
 
 
 def pendientes(t):
@@ -94,6 +95,11 @@ def pendientes(t):
         H.append(("Alta", f"Con frases nuevas acierta el tipo {ex['tipo']} de cada 100 veces",
                   f"Lo que más se le complica: {lista(f'{k.lower()} ({v}%)' for k, v in peor)}. Cuando duda, pregunta; solo {ex['seguro_y_mal']}% de los mensajes pasó equivocado sin preguntar.",
                   "Juntar unos 100 mensajes reales, con los nombres cambiados. Es lo que más la mejoraría. La otra opción es clasificar con un modelo de lenguaje como Claude; tiene costo por mensaje y no está medido aquí."))
+    elif ex:
+        peor = sorted(ex["por_tipo"].items(), key=lambda x: x[1])[:2]
+        H.append(("Media", "Falta probar la IA con mensajes reales",
+                  f"Todas las frases, las de enseñarle y las del examen, las inventé yo. Lo que más se le complica: {lista(f'{k.lower()} ({v}%)' for k, v in peor)}. Un {ex['seguro_y_mal']}% de los mensajes pasó equivocado sin preguntar.",
+                  "Juntar unos 100 mensajes de tu equipo, con los nombres cambiados. Con ellos se mide de verdad y se le enseña lo que falte."))
     u = es["0"]["urgentes"] if "0" in es else None
     if u and u["a_tiempo"] < 80:
         fuera = es["0"].get("urgentes_de_noche", {})
@@ -169,8 +175,11 @@ ol li,ul li{margin:7px 0;max-width:70ch}
 
 def titulo(t, C, P):
     es, an = t["es"], t["antes"].get("es", {})
-    if es.get("2") and an.get("0") and es["2"]["urgentes"]["a_tiempo"] >= an["0"]["urgentes"]["a_tiempo"]:
+    if t["antes"].get("sin_asignacion") and es.get("2") and an.get("0") and es["2"]["urgentes"]["a_tiempo"] >= an["0"]["urgentes"]["a_tiempo"]:
         return "Con dos personas menos, ahora se atienden las urgencias mejor que antes con todo el equipo"
+    ex = t.get("examen") or {}
+    if ex.get("antes") and ex["ahora"]["tipo"] > ex["antes"]["tipo"]:
+        return f"La IA acierta más: reconoce bien {ex['ahora']['tipo']} de cada 100 reportes que nunca había visto; antes, {ex['antes']['tipo']}"
     if C and all(c[4] for c in C):
         return "Los errores de la prueba anterior quedaron corregidos"
     return f"Quedan {plural(len(P), 'punto', 'puntos')} por mejorar"
@@ -187,7 +196,8 @@ def pagina(t):
     a = H.append
     a(f"<h1>{titulo(t, C, P)}</h1><p>Probé el sistema con dos semanas inventadas: <b>{o['enviados']} mensajes</b> y once personas que los atienden. Repetí las mismas dos semanas con el equipo completo, con una persona menos cada día y con dos menos, "
       "en la versión anterior y en la de ahora.</p>"
-      + (f"<p>{'Se corrigieron los ' + str(len(C)) if listos == len(C) else f'Se corrigieron {listos} de los {len(C)}'} problemas que se podían volver a medir. Lo que sigue más débil es la IA cuando alguien escribe algo que nunca ha visto.</p>" if C else ""))
+      + (f"<p>{'Se corrigieron los ' + str(len(C)) if listos == len(C) else f'Se corrigieron {listos} de los {len(C)}'} problemas que se podían volver a medir.</p>" if C else "")
+      + ("<p>Lo que cambió esta vez es la IA. Atender más rápido depende sobre todo de cuánta gente hay, así que los tiempos casi no se movieron.</p>" if ex.get("antes") and not an.get("sin_asignacion") else ""))
     k = [("urgentes", "a_tiempo", "de las urgencias se resolvió en una hora", "%"), ("urgentes", "iniciar", "tarda en empezar a atenderse una urgencia", " min")]
     kp = [(f"{es['0'][g][c]}{s}", tx, f"{ae['0'][g][c]}{s}" if ae else "") for g, c, tx, s in k]
     kp += [(f"{o['revisar_pct']}%", "de los reportes necesita que alguien lo revise", f"{an['o']['revisar_pct']}%" if an else ""),
@@ -196,7 +206,7 @@ def pagina(t):
 
     if len(es) > 1:
         a("<h2>¿Qué pasa cuando falta gente?</h2>")
-        a(f"<p>Cada día hábil faltaron una o dos de las once personas, siempre distintas. {'La versión anterior no se enteraba: el trabajo esperaba a que esa persona volviera. ' if ae else ''}Ahora el sistema se da cuenta, porque coordinación lo marca o porque la persona no entra en los primeros 45 minutos de su turno, "
+        a(f"<p>Cada día hábil faltaron una o dos de las once personas, siempre distintas. {'La versión anterior no se enteraba: el trabajo esperaba a que esa persona volviera. ' if an.get('sin_asignacion') else ''}El sistema se da cuenta, porque coordinación lo marca o porque la persona no entra en los primeros 45 minutos de su turno, "
           "y pasa sus reportes a alguien más.</p>")
         for g, c, tt in (("urgentes", "a_tiempo", "Urgencias resueltas en una hora"), ("todos", "a_tiempo", "Todos los reportes resueltos dentro de su meta")):
             a(f'<div class="panel"><h3>{tt}</h3>' + (LEY if ae else "") + barras([(CASO[q], ([(ae[q][g][c], "ant", "versión anterior")] if q in ae else []) + [(v[g][c], "", "versión de ahora")]) for q, v in es.items()]) + "</div>")
@@ -209,7 +219,7 @@ def pagina(t):
           + f'<p class="mut">{"Antes → <b>ahora</b>. " if ae else ""}Las esperas son el valor central: la mitad esperó menos.' + (f" Cada cifra promedia {n} corridas con distinta suerte. De una corrida a otra, las urgencias a tiempo variaron hasta {margen} puntos: las diferencias pequeñas no significan nada." if n > 1 else "") + "</p></div>")
         if t.get("sin_avisos"):
             s, c = t["sin_avisos"]["sin"]["urgentes"], t["sin_avisos"]["con"]["urgentes"]
-            a(f"<p>Parte de la mejora viene del aviso con sonido, y supuse que 6 de cada 10 veces alguien tiene la pantalla abierta y lo nota. Repetí una corrida con dos faltas sin contar ningún aviso: a tiempo quedó {s['a_tiempo']}% de las urgencias, en lugar de {c['a_tiempo']}%.</p>")
+            a(f"<p>El aviso con sonido ayuda mucho: supuse que 6 de cada 10 veces alguien tiene la pantalla abierta y lo nota. Repetí una corrida con dos faltas sin contar ningún aviso: a tiempo quedó {s['a_tiempo']}% de las urgencias, en lugar de {c['a_tiempo']}%.</p>")
 
     a("<h2>¿Cómo se reparte el trabajo?</h2>")
     q = es[max(es)]
@@ -217,7 +227,7 @@ def pagina(t):
       f"En las dos semanas con equipo completo asignó {mil(es['0']['asignados_solos'])} reportes" + (f"; con dos faltas diarias, además, pasó {q['movidos']} de quien no vino y {q['rescatados']} urgencias que nadie había empezado en 10 minutos.</p>" if len(es) > 1 else ".</p>"))
     if rp.get("mensajes"):
         f = rp["al_faltar_mant2"]
-        a(f"<p>También lo probé de golpe: {rp['mensajes']} mensajes al mismo tiempo, y {plural(rp['sin_responsable'], 'quedó', 'quedaron') if rp['sin_responsable'] else 'ninguno quedó'} sin responsable. Al marcar que una persona no vino, sus {f['movidos']} reportes cambiaron de manos en {f['ms'] / 1000:.1f} segundos.</p>")
+        a(f"<p>También lo probé de golpe: {rp['mensajes']} mensajes al mismo tiempo, y {plural(rp['sin_responsable'], 'quedó', 'quedaron') if rp['sin_responsable'] else 'ninguno quedó'} sin responsable. Al marcar que una persona no vino, sus {f['movidos']} reportes cambiaron de manos {'al instante' if f['ms'] < 100 else 'en %.1f segundos' % (f['ms'] / 1000)}.</p>")
     mins = {u: round(v / 60) for u, v in es["0"]["minutos"].items()}
     if mins:
         a('<div class="panel"><h3>Horas de trabajo por persona en las dos semanas</h3>' + barras([(PERSONA[u], [(v, "", "horas")]) for u, v in sorted(mins.items(), key=lambda z: -z[1])], max(mins.values()), " h")
@@ -228,11 +238,11 @@ def pagina(t):
     a("<h2>¿Qué tan bien clasifica la IA?</h2>")
     if ex.get("antes"):
         v, w = ex["antes"], ex["ahora"]
-        a(f"<p>Mejor que antes, pero todavía no como una persona. La examiné con {ex['frases']} frases que escribí después de terminar de enseñarle, así que nunca las había visto. Pero son mías: con las de tu equipo puede salir distinto.</p>")
+        a(f"<p>Mejor que antes, pero todavía no como una persona. La examiné con {ex['frases']} frases que no usé para enseñarle, así que nunca las había visto. Pero son mías: con las de tu equipo puede salir distinto.</p>")
         a('<div class="panel"><h3>Aciertos con frases nunca vistas</h3>' + LEY + barras([(nom, [(v[c], "ant", "versión anterior"), (w[c], "", "versión de ahora")]) for c, nom in (("tipo", "Tipo de reporte"), ("area", "Lugar"), ("urgentes", "Urgencias que reconoce"), ("falsas", "Falsas alarmas (menos es mejor)"))])
           + "<p class='mut'>El lugar ya no lo adivina la red: lo busca escrito en el mensaje, y si no está, pregunta. Funciona con los lugares de la lista y sus formas conocidas de escribirlos.</p></div>")
     a('<div class="panel"><h3>En las dos semanas simuladas</h3>' + (LEY if an else "") + barras([(NOMBRE[c], ([(an["o"]["ia"][c], "ant", "versión anterior")] if an else []) + [(o["ia"][c], "", "versión de ahora")]) for c in NOMBRE])
-      + "<p class='mut'>Estas cifras son optimistas: ya conocía los errores de esa prueba cuando amplié las palabras. Las de arriba son las que conviene esperar.</p></div>")
+      + "<p class='mut'>Estas cifras son optimistas: ya conocía los errores de esa prueba cuando amplié las palabras. Las de arriba son las que conviene esperar. En «Persona» cuenta también a quien el equipo todavía no había agregado a la lista; por eso varía de una corrida a otra.</p></div>")
     ju, pa = t["ju"].get("del_equipo"), t["ju"].get("parecidas")
     if ju and pa:
         x1, x2 = ju["antes"]["tipo"], ju["despues"]["tipo"]

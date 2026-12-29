@@ -11,6 +11,7 @@ from .sintetico import FORMAS_AREA
 
 DESTINO = {"a", "al", "para", "pa", "hasta", "hacia"}
 ORIGEN = {"en", "desde", "por"}
+NO_LUGAR = re.compile(r"^(?:\d|este|ese|esta|cuanto|caso|cuestion|breve|punto|general|serio|orden|total|silla|bolsa|caja|la (?:manana|tarde|noche)|el (?:dia|momento|transcurso)|un|una|unos|unas|media|minutos?|lo|que|q|su|sus|mi|mis|persona|camino|uso)")
 
 
 def _partes(t: str) -> tuple[str, ...]:
@@ -52,6 +53,11 @@ def _va_hacia(ps: list[str], i: int) -> bool:
     return False
 
 
+def _sale_de_otro(ps: list[str], i: int) -> bool:
+    """«Está en la cafetería y va a la explanada», y la cafetería no está en la lista: hay que preguntar, no mandar a la explanada."""
+    return any(p in ("en", "desde") and ps[j + 1:j + 2] and not NO_LUGAR.match(" ".join(ps[j + 1:j + 3])) for j, p in enumerate(ps[:i]))
+
+
 def lugar(texto: str, areas: list[str]) -> tuple[str, float, list[str]]:
     """(lugar, seguridad, todos los que menciona). Sin seguridad (menos de 0.6) lo confirma una persona."""
     ps = [*_partes(re.sub(r"(?<=\d) ?h(rs)?\b", " ", texto.lower()))]                    # «a las 8 h» no es un lugar
@@ -63,7 +69,7 @@ def lugar(texto: str, areas: list[str]) -> tuple[str, float, list[str]]:
         return next(v for i, v in hay if (i, v) in corto), .5, list(dict.fromkeys(v for _, v in hay))
     todos = list(dict.fromkeys(v for _, v in hay))
     if len(todos) == 1:
-        return todos[0], .95, todos
+        return todos[0], .5 if all(_va_hacia(ps, i) and _sale_de_otro(ps, i) for i, _ in hay) else .95, todos
     if todos:                                                      # «de la biblioteca a la explanada»: hay que ir a la biblioteca
         salen = list(dict.fromkeys(v for i, v in hay if not _va_hacia(ps, i)))
         return (salen[0], .85, todos) if len(salen) == 1 else (todos[0], .5, todos)

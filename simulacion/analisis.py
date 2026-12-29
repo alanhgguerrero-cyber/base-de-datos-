@@ -186,6 +186,7 @@ def guardar_antes(carpeta, resistencia):
     """carpeta: la de una corrida de la versión anterior, con falta0, falta1 y falta2. resistencia: su resistencia.json, con navegador.json al lado."""
     out = {"o": operacion(leer("falta0/operacion.json", carpeta)), "es": escenarios(carpeta), "r": json.loads(Path(resistencia).read_text(encoding="utf-8")),
            "nav": leer("navegador.json", Path(resistencia).parent)}
+    out["sin_asignacion"] = not out["es"]["0"].get("asignados_solos")
     out["o"].pop("por_dia"), out["o"].pop("por_hora")
     (AQUI / "antes.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 

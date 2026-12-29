@@ -21,7 +21,7 @@ herid* | sangr* | lastim* | accident* | fractur* | desmay* | desvanec* | inconsc
 se resbalo | se resbalaron | se cayo una persona | se cayo un senor | se cayo una senora | se cayo un nino | se cayo una nina | se cayo alguien
 atrapad* | encerrada una | encerrado un | persona atorada | alguien atorado | gente atorada
 pelea* | a golpes | golpeando | agresiv* | amenaz* | arma | armado | armados | pistola | navaja | cuchillo | asalt* | robo | robaron | robando | acos* | persigu* | siguiendo a
-se perdio un nino | se perdio una nina | nino perdido | nina perdida | paquete sospechoso | objeto sospechoso | sospechos* | policia
+bomberos | proteccion civil | se cayo el techo* | se cayo un muro | se cayo la barda | se cayo una barda | se esta cayendo el techo* | fuga enorme | fuga grande | fuga de agua enorme | fuga de agua grande | se perdio un nino | se perdio una nina | nino perdido | nina perdida | maleta sola | mochila sola | bolsa sola | caja sola | paquete solo | bulto solo | paquete sospechoso | objeto sospechoso | sospechos* | policia
 flama* | llamas de | en llamas | arde | ardiendo | humea* | humareda | quemadura* | se esta quemando | olor a quemado | huele a quemado
 intoxic* | envenen* | dolor de pecho | dolor en el pecho | le duele el pecho | epilep* | ataque de | reaccion alergica | se corto la | se corto el dedo | se corto un | cabeza abierta | se pego en la cabeza | se golpeo la cabeza | no puede moverse | no se puede levantar | no se levanta | se siente muy mal | se puso mal | se puso muy mal | primeros auxilios | doctor | enfermera
 se resbalaron varias | ya se cayeron | casi se cae* | casi le cae | se desprend* | se vino abajo | se vencio | colgando de | a chorros | brota* agua | agua por todos lados | se esta metiendo el agua | se mete el agua
@@ -50,7 +50,7 @@ PISTAS = {
         plafon* | techo | pintura | pared | grieta* | cuarteadura* | barandal | hoyo* | bache* | loseta* | timbre""",
     "Seguridad": """sospechos* | rob* | asalt* | pelea* | pelean* | golpe* | agresiv* | amenaz* | intrus* | sin autorizacion | se metio | se metieron | se brinc* | se salto la | forz* | candado roto | puerta forzada | arrebat* | mochila sola | bolsa sola | arma | pistola | navaja | borrach* | ebri* | drogad*
         desmay* | desvanec* | inconsciente | sangr* | herid* | convulsion* | ambulancia | policia | vandal* | grafit* | extorsion | acos* | persigu* | siguiendo a | perro suelto | perro agresivo | mord* | paquete sospechoso
-        maleta abandonada | abandonad* | nino perdido | nina perdida | se perdio un nino | se perdio una nina""",
+        maleta sola | mochila sola | paquete solo | bulto solo | maleta abandonada | abandonad* | nino perdido | nina perdida | se perdio un nino | se perdio una nina""",
     "Objeto perdido": """encontre | encontraron | encontramos | hall* | olvid* | se me cayo | se me cayeron | se me perdi* | perdi mi* | perdi el | perdi la | perdi un* | extravi* | se quedo un* | se quedaron un* | dejo su | dejaron su* | dejaron un*
         alguien dejo | no han visto | han visto mi* | de quien es | de quien son | cartera | monedero | llavero | llaves | celular | telefono olvidado | mochila | lentes | paraguas | sombrilla | sueter | chamarra | gorra | credencial | gafete
         audifonos | reloj | anillo | termo | lonchera | identificacion""",
@@ -83,9 +83,24 @@ def sin_pie(texto: str) -> str:
     return texto[:m.start()] if m and len(texto[:m.start()].strip()) > 5 else texto
 
 
+# Alguien que no aparece no es un objeto perdido. Importa quién se perdió: «se perdió mi hija», no «mi hija perdió su mochila».
+_CUIDAR = r"(?:nin[oa]s?|nen[ea]s?|bebes?|chamac[oa]s?|escuincles?|menor(?:es)?|hij[oa]s?|hijit[oa]s?|niet[oa]s?|sobrin[oa]s?|herman[oa]s?|hermanit[oa]s?|prim[oa]s?|mama|papa|esposo|esposa" \
+          r"|abuel[oa]s?|abuelit[oa]s?|ancian[oa]s?|viejit[oa]s?|adult[oa]s? mayor(?:es)?|criaturas?|persona con)"
+_GENTE = rf"(?:{_CUIDAR}|personas?|senor(?:a|es|as)?|muchach[oa]s?|chav[oa]s?|joven(?:es|cit[oa])?|alumn[oa]s?|estudiantes?|visitantes?|maestr[oa]s?|trabajador(?:a|es)?|companer[oa]s?|adolescentes?)"
+_DE = r"(?:(?:un|una|unos|unas|el|la|los|las|mi|mis|su|sus|otro|otra|dos|tres) )?"
+PERSONA_PERDIDA = (rf" se (?:nos |me |le |les )?(?:perdio|perdieron|extravio|extraviaron) {_DE}{_GENTE}(?= )"
+                   rf"|(?<! se le)(?<! se les) (?:perdi|perdio|perdimos|perdieron|extravie|extravio) (?:de vista )?a {_DE}{_GENTE}(?= )"
+                   rf"| {_GENTE} (?:que )?(?:esta |anda |se )?(?:perdid[oa]s?|extraviad[oa]s?|desaparecid[oa]s?|perdio|extravio)(?= (?:en|por|desde|hace|y|$)|$)"
+                   rf"| no (?:encuentro|encuentra|encontramos|encuentran|hallo|hallamos|localizo|localizamos|aparece|aparecen) (?:a )?{_DE}{_CUIDAR}(?= )"
+                   rf"| {_CUIDAR} no aparecen?(?= )| (?:busco|busca|buscamos|buscan|buscando) a {_DE}{_CUIDAR}(?= )")
+_PERSONA_PERDIDA = re.compile(PERSONA_PERDIDA)
+
+
 def urgencia(texto: str) -> tuple[str, str]:
     """('Alta', palabra), ('Baja', palabra) o ('', '')."""
     t = plano(sin_pie(texto))
+    if m := _PERSONA_PERDIDA.search(f" {t.strip()} "):
+        return "Alta", m.group(0).strip()
     if m := _URGENTE.search(_NO_URGENTE.sub(" ", t)):
         return "Alta", m.group(0)
     if m := _SIN_PRISA.search(t):
@@ -95,5 +110,8 @@ def urgencia(texto: str) -> tuple[str, str]:
 
 def pistas(texto: str) -> dict[str, int]:
     """Cuántas palabras propias de cada tipo trae el mensaje."""
-    t = _NO_URGENTE.sub(" ", plano(sin_pie(texto)))
+    t = plano(sin_pie(texto))
+    if _PERSONA_PERDIDA.search(f" {t.strip()} "):
+        return {"Seguridad": 3}
+    t = _NO_URGENTE.sub(" ", t)
     return {k: n for k, p in _PISTAS.items() if (n := len({m.group(0) for m in p.finditer(t)}))}

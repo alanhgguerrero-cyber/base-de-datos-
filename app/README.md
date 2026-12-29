@@ -10,7 +10,7 @@ Un sistema web donde cada reporte que llega por correo, WhatsApp, radio o formul
 - **Hoja de cálculo** (`/hoja`), para quien prefiera trabajar como en Excel: celdas, filtros, atajos de teclado (también con tema oscuro).
 
 ```
-Mensaje ──► Red neuronal ──► Bandeja ──► Autómata (estado) ──► SQLite ──► Pantalla sencilla / Hoja
+Mensaje ──► IA ──► Bandeja ──► Autómata (estado) ──► SQLite ──► Pantalla sencilla / Hoja
 (correo, WhatsApp,  (tipo, área,     (Urgente,    (Por revisar → Pendiente        (se actualizan solas)
  radio, formulario)  persona,         Logística…)  → En proceso → Atendido)
                      prioridad)                                    │
@@ -41,7 +41,7 @@ python -m uvicorn main:app --port 8000
 En Mac, usa `python3` y `pip3`.
 
 - La primera vez, la hoja se llena con 30 reportes sintéticos. Con `SEMBRAR=0` arranca vacía.
-- Pruebas: `pip install -r requirements-dev.txt` y luego `python -m pytest -q` (116 pruebas).
+- Pruebas: `pip install -r requirements-dev.txt` y luego `python -m pytest -q` (141 pruebas).
 
 ## Cuentas y permisos
 
@@ -139,11 +139,13 @@ En la pantalla sencilla: **Descargar Excel**, eliges el periodo (hoy, ayer, 7 d�
 
 | Parte | Archivo | Resumen |
 |---|---|---|
-| Palabras | `sistema/palabras.py`, `datos/frases.json` | Las palabras de emergencia, las propias de cada tipo y frases completas de ejemplo. **Es lo más útil de ampliar** con las de tu trabajo. |
+| Palabras | `sistema/palabras.py`, `datos/frases.json` | Las palabras de emergencia, las propias de cada tipo y 1,026 frases completas de ejemplo. **Es lo más útil de ampliar** con las de tu trabajo. |
 | Lugares | `sistema/lugares.py` | Busca el lugar escrito en el mensaje, con errores de dedo. Si no aparece, no lo adivina: pregunta. |
 | Asignación | `sistema/asignacion.py` | A quién le toca cada reporte. |
-| Datos sintéticos | `sistema/sintetico.py` | Genera 13,000 mensajes etiquetados con abreviaturas ("expla central", "P1"), apodos (Chayo, Mari, Les), saludos, firmas, sin acentos y con errores de dedo. No usa datos de personas reales. |
-| Red neuronal | `sistema/modelo.py` | TF-IDF de n-gramas de caracteres (aguanta errores de dedo) más TF-IDF de palabras, luego un **perceptrón multicapa** (64 neuronas ReLU) y un softmax. Una red por campo. |
+| Datos sintéticos | `sistema/sintetico.py` | Genera 13,000 mensajes etiquetados para reconocer personas y lugares, con abreviaturas ("expla central", "P1"), apodos (Chayo, Mari, Les), saludos, firmas, sin acentos y con errores de dedo. No usa datos de personas reales. |
+| Tipo y urgencia | `sistema/tema.py` | Quita saludos, nombres y lugares, cambia cada palabra por su concepto y promedia una **red neuronal** (64 neuronas) con una **regresión logística**. |
+| Conceptos | `datos/conceptos.json` | Unas 11,000 palabras en 40 grupos: *chamaco* es persona, *cobija* es pertenencia. Así entiende palabras que no venían en sus ejemplos. Se puede editar. |
+| Persona y entrenamiento | `sistema/modelo.py` | Una red neuronal que reconoce nombres y apodos con errores de dedo. También entrena, examina y guarda todo. |
 | Autómata | `sistema/automata.py` | Máquina de estados finitos del ciclo de vida. Solo pasan las transiciones permitidas y cada cambio queda en el historial. |
 | Bandejas | `sistema/catalogos.py` | Reglas de enrutamiento: Urgente, Revisión manual, Logística, Eventos, Instalaciones, Objetos perdidos. |
 | Motor | `sistema/servicio.py` | Une todo y guarda las correcciones humanas. Incluye el simulador de entrada automática. |
@@ -161,11 +163,20 @@ En la pantalla sencilla: **Descargar Excel**, eliges el periodo (hoy, ayer, 7 d�
 
 ### Resultados medidos (último entrenamiento)
 
-- **Con 70 frases nuevas,** que no se usaron para enseñarle ni para elegir palabras (`simulacion/examen_nuevo.py`): tipo 80%, lugar 100%, persona 99%, urgencias 78%, falsas alarmas 4%.
-  - Lo que más se le complica es Seguridad (58%) y Limpieza (70%).
-  - Solo 2% de los mensajes pasa equivocado sin preguntar.
-- **En la prueba sintética** (15% apartado): 99% en tipo, persona y prioridad. Mide que aprendió lo que se le enseñó, no cómo le irá con mensajes reales.
-- **Sobre estas cifras:** todos los mensajes son inventados. La cifra real saldrá cuando el equipo empiece a corregir.
+**Con 195 frases nuevas** que no se usaron para enseñarle (`simulacion/examen_nuevo.py`):
+
+| | Versión anterior | Versión de ahora |
+|---|---|---|
+| Acierta el tipo | 78% | 92% |
+| Reconoce las urgencias | 87% | 95% |
+| Falsas alarmas (menos es mejor) | 12% | 6% |
+| Se equivoca sin preguntar (menos es mejor) | 4% | 3% |
+| Tipo en Seguridad | 67% | 89% |
+| Tipo en Limpieza | 67% | 90% |
+
+- **Escondiéndole frases al entrenar** (se le ocultan por turnos y se le preguntan después): tipo 87%, urgencias 88%. Es la medida más exigente.
+- **Una persona perdida** («se extravió mi sobrino») siempre es urgente; lo que alguien pierde («mi sobrino perdió su mochila») es un objeto perdido.
+- **Sobre estas cifras:** todas las frases son inventadas y de una sola mano. La cifra real saldrá con los mensajes de tu equipo.
 
 ### El autómata
 
@@ -374,5 +385,5 @@ docker run -d -p 8000:8000 -v reportes-datos:/datos \
 **En el código (listas de fábrica):** conviene cuando se quiere que la red reconozca desde el principio muchas formas de escribirlo.
 
 1. `sistema/catalogos.py`: agrega el valor.
-2. Agrega cómo lo escribe la gente: lugares y nombres en `sistema/sintetico.py` (`FORMAS_AREA`, `FORMAS_PERSONA`); frases en `datos/frases.json`; palabras de urgencia en `sistema/palabras.py`.
+2. Agrega cómo lo escribe la gente: lugares y nombres en `sistema/sintetico.py` (`FORMAS_AREA`, `FORMAS_PERSONA`); frases en `datos/frases.json`; palabras sueltas en `datos/conceptos.json`; palabras de urgencia en `sistema/palabras.py`.
 3. `python -m sistema.modelo` para reentrenar, y reinicia el servidor.

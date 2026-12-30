@@ -2,7 +2,9 @@
 {
 const $ = id => document.getElementById(id);
 const post = async (url, body) => {
-  const r = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  let r;
+  try { r = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)}); }
+  catch { throw new Error("No hay conexión con el sistema. Revisa tu internet e intenta de nuevo."); }
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.error || d.detail || "No se pudo conectar con el servidor.");
   return d;
@@ -41,24 +43,78 @@ function ocupado(btn, si, texto) {
   btn.disabled = si;
   btn.innerHTML = si ? `<span class="gira"></span>${texto}` : texto;
 }
+const PANTALLAS = ["fEntrar", "fCodigo", "fInvita", "fDos", "fInicial"];
+function ver(id, foco) { PANTALLAS.forEach(p => $(p).hidden = p !== id); if (foco) $(foco).focus({preventScroll: true}); }
+// si venía de un enlace a un reporte («…#reporte/12»), al entrar se abre ese reporte
+const DESTINO = /^#[a-z]+(\/[\w-]+)*$/.test(location.hash) ? location.hash : "";
 function entrarAlSistema() {
   Ondas.repetir();
   document.documentElement.classList.add("con-ondas");
   const o = $("ondas"); o.classList.remove("fuera");
   $("ondasTexto").textContent = "Entrando…";
-  setTimeout(() => location.replace("/"), matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 650);
+  setTimeout(() => location.replace("/" + DESTINO), matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 650);
 }
+/** Ya hay sesión: si la cuenta debe activar los dos pasos, primero eso. */
+async function continuar(clave) {
+  const info = await (await fetch("/api/inicial")).json();
+  if (!info.falta_dos_pasos) return entrarAlSistema();
+  ver("fDos");
+  Seguro.activar($("dosCaja"), {pedir: post, clave, listo: entrarAlSistema});
+}
+$("bSalir").onclick = async () => { await fetch("/api/sesion", {method: "DELETE"}); location.replace("/entrar"); };
 
 // ---------- iniciar sesión ----------
-$("fEntrar").addEventListener("submit", async e => {
-  e.preventDefault();
-  $("eEntrar").hidden = true;
-  const usuario = $("usuario").value.trim(), clave = $("clave").value;
-  if (!usuario || !clave) { error("eEntrar", "Escribe tu usuario y tu contraseña."); (usuario ? $("clave") : $("usuario")).focus(); return; }
-  ocupado($("bEntrar"), true, "Entrando…");
-  try { await post("/api/sesion", {usuario, clave, recordar: $("recordar").checked}); entrarAlSistema(); }
-  catch (err) { ocupado($("bEntrar"), false, "Entrar"); error("eEntrar", err.message); $("clave").select(); }
+let RESPALDO = false;
+async function entrar(form, boton, caja, codigo) {
+  ocupado($(boton), true, "Entrando…");
+  try {
+    const clave = $("clave").value, d = await post("/api/sesion", {usuario: $("usuario").value.trim(), clave, recordar: $("recordar").checked, codigo});
+    if (d.pide_codigo) { ocupado($(boton), false, "Entrar"); $("cod2").value = ""; return ver("fCodigo", "cod2"); }
+    await continuar(clave);
+  } catch (err) { ocupado($(boton), false, "Entrar"); error(caja, err.message); $(form === "fCodigo" ? "cod2" : "clave").select(); }
+}
+$("fEntrar").addEventListener("submit", e => {
+  e.preventDefault(); $("eEntrar").hidden = true;
+  const falta = ["usuario", "clave"].find(x => !$(x).value.trim());
+  if (falta) { error("eEntrar", "Escribe tu usuario y tu contraseña."); return $(falta).focus(); }
+  entrar("fEntrar", "bEntrar", "eEntrar", "");
 });
+$("fCodigo").addEventListener("submit", e => {
+  e.preventDefault(); $("eCodigo").hidden = true;
+  if (!$("cod2").value.trim()) return error("eCodigo", "Escribe el código.");
+  entrar("fCodigo", "bCodigo", "eCodigo", $("cod2").value);
+});
+$("cod2").addEventListener("input", () => { if (!RESPALDO && /^\d{6}$/.test($("cod2").value.trim())) $("fCodigo").requestSubmit(); });
+$("bRespaldo").onclick = () => {
+  RESPALDO = !RESPALDO;
+  $("fCodigo").querySelector("h2").textContent = RESPALDO ? "Usa un código de respaldo" : "Escribe tu código";
+  $("fCodigo").querySelector("p").textContent = RESPALDO ? "Es uno de los 8 que guardaste al activar la verificación. Si no los tienes, pide ayuda a un administrador." : "Abre la aplicación de autenticación en tu teléfono y escribe los 6 dígitos que aparecen.";
+  $("bRespaldo").textContent = RESPALDO ? "Usar mi teléfono" : "No tengo mi teléfono";
+  $("cod2").inputMode = RESPALDO ? "text" : "numeric"; $("cod2").value = ""; $("cod2").focus();
+};
+$("bVolver").onclick = () => ver("fEntrar", "usuario");
+
+// ---------- invitación: elegir contraseña ----------
+async function invitacion(token) {
+  history.replaceState(null, "", "/entrar");                 // el enlace no se queda en el historial del navegador
+  ver("fInvita");
+  try {
+    const p = await post("/api/invitacion", {enlace: token});
+    $("invHola").textContent = `Hola, ${p.nombre.split(/\s+/)[0]}`;
+    $("invSub").innerHTML = "Elige tu contraseña. Tu usuario es <b></b>."; $("invSub").querySelector("b").textContent = p.usuario;
+    $("invUsuario").value = p.usuario; $("invCampos").hidden = false;
+    Seguro.medidor($("nClave"), $("nMide"), () => p.nombre + " " + p.usuario);
+    $("nClave").focus({preventScroll: true});
+    $("fInvita").onsubmit = async e => {
+      e.preventDefault(); $("eInvita").hidden = true; ocupado($("bInvita"), true, "Guardando…");
+      try {
+        const clave = $("nClave").value, d = await post("/api/invitacion/aceptar", {enlace: token, clave});
+        if (!d.entrar) return await continuar(clave);
+        $("usuario").value = p.usuario; $("clave").value = clave; ver("fEntrar"); $("fEntrar").requestSubmit();     // falta su código del teléfono
+      } catch (err) { ocupado($("bInvita"), false, "Guardar y entrar"); error("eInvita", err.message); $("nClave").select(); }
+    };
+  } catch (err) { $("invHola").textContent = "Este enlace no sirve"; $("invSub").textContent = err.message; $("invEntrar").hidden = false; }
+}
 
 // ---------- configuración inicial ----------
 $("iNombre").addEventListener("input", () => {
@@ -74,9 +130,13 @@ $("fInicial").addEventListener("submit", async e => {
   if (d.codigo.length !== 6) return error("eInicial", "El código tiene 6 dígitos.");
   if (!d.nombre || !d.usuario) return error("eInicial", "Escribe tu nombre y un usuario.");
   ocupado($("bInicial"), true, "Creando tu cuenta…");
-  try { await post("/api/inicial", d); entrarAlSistema(); }
+  try { await post("/api/inicial", d); await continuar(d.clave); }
   catch (err) { ocupado($("bInicial"), false, "Crear cuenta y entrar"); error("eInicial", err.message); }
 });
+
+Seguro.medidor($("iClave"), $("iMide"), () => $("iNombre").value);
+
+addEventListener("hashchange", () => { if (location.hash.startsWith("#invita=")) location.reload(); });
 
 // ---------- arranque ----------
 (async () => {
@@ -84,12 +144,14 @@ $("fInicial").addEventListener("submit", async e => {
   let info = {configurar: false, proveedores: []};
   try { info = await (await fetch("/api/inicial")).json(); }
   catch { error("eEntrar", "No se pudo conectar con el servidor. Revisa que esté encendido."); }
-  if (info.configurar) { $("fEntrar").hidden = true; $("fInicial").hidden = false; }
+  const enlace = location.hash.match(/^#invita=([\w-]+)$/);
+  if (enlace) { await Ondas.ocultar(600); return invitacion(enlace[1]); }
+  if (info.falta_dos_pasos) { await Ondas.ocultar(600); return continuar(null); }
+  if (info.configurar) ver("fInicial");
   if (info.proveedores.length) {
     $("prov").innerHTML = info.proveedores.map(p =>
       `<a class="btn grande" href="/auth/${encodeURIComponent(p.id)}">${LOGOS[p.id] || ""}Entrar con tu cuenta de ${p.nombre}</a>`).join("");
     $("prov").hidden = $("separa").hidden = false;
-    $("subEntrar").textContent = "Usa la cuenta de tu organización o tu usuario del sistema.";
   }
   if (q.get("error")) error("eEntrar", q.get("error"));
   await Ondas.ocultar(1500);

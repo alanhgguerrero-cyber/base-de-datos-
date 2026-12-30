@@ -384,3 +384,5 @@ dialog.proyecto{width:min(620px,96vw)}
   #tabla td.sel{outline:none}
   @page{size:landscape;margin:10mm}
 }
+/* el iPhone acerca la página si el campo mide menos de 16 px */
+@media(max-width:900px) and (pointer:coarse){.busca input,.filtros select,#ficha textarea,#ficha select,#ficha .au-in,.probar input,dialog input,dialog select{font-size:16px!important}}

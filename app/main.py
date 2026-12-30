@@ -16,6 +16,8 @@ Variables de entorno opcionales:
   APP_CODIGO_INICIAL        código para la configuración inicial (si no, se genera uno al azar).
   SEMBRAR=0                 no llenar la tabla con reportes sintéticos la primera vez.
   PILOTO=0                  no encender el piloto automático.
+  EXIGIR_DOS_PASOS          «admin» o «todos»: quién debe activar la verificación en dos pasos para usar el sistema.
+  IP_CABECERA               encabezado donde tu proxy pone la dirección verdadera de quien entra (en Render no hace falta).
   Inicio institucional:     ver sistema/cuentas.py (MS_CLIENT_ID, GOOGLE_CLIENT_ID, …).
 """
 import hashlib
@@ -26,10 +28,11 @@ import random
 import re
 import secrets
 import threading
+import time
 import unicodedata
 from datetime import date, timedelta
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.gzip import GZipMiddleware
@@ -38,15 +41,17 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel as _BaseModel, model_validator
 from starlette.concurrency import run_in_threadpool
 
-from sistema import analitica, automata, catalogos, cuentas as cu, importar
+from sistema import analitica, automata, catalogos, cuentas as cu, importar, seguridad as sg
 from sistema.asignacion import REVISAR, ErrorEquipo
 from sistema.db import DIAS, limpiar
 from sistema.exportar import EXPORTADORES, FORMATOS
 from sistema.piloto import INFORMES, Piloto
+from sistema.respaldo import copia_para_descargar
 from sistema.servicio import ErrorValidacion, Ocupado, Servicio
 
 AQUI = Path(__file__).parent
-app = FastAPI(title="Reportes IA", docs_url="/api/docs")
+os.umask(0o077)                          # la base, los respaldos y los informes solo los puede leer este programa
+app = FastAPI(title="Reportes IA", docs_url=None, redoc_url=None, openapi_url=None)    # sin mapa público de la API
 app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=5)   # la lista completa viaja varias veces más ligera
 svc = Servicio()
 cuentas = cu.Cuentas(svc.db)
@@ -56,10 +61,12 @@ TOKEN_WA = os.getenv("WHATSAPP_VERIFY_TOKEN")
 SECRETO_WA = os.getenv("WHATSAPP_APP_SECRET")
 WA_SIN_FIRMA = os.getenv("WHATSAPP_SIN_FIRMA") == "1"
 
-PUBLICAS = ("/static/", "/entrar", "/auth/", "/api/webhook/", "/api/mensajes", "/api/sesion",
-            "/api/inicial", "/api/salud", "/favicon.ico")
+# lo único que se puede pedir sin haber entrado: rutas exactas, y estas tres carpetas
+PUBLICAS = {"/entrar", "/favicon.ico", "/api/mensajes", "/api/sesion", "/api/inicial", "/api/salud", "/api/invitacion", "/api/invitacion/aceptar"}
+CARPETAS_PUBLICAS = ("/static/", "/auth/", "/api/webhook/")
+SIN_DOS_PASOS = {"/api/yo", "/api/sesion"}            # lo que sí puede usar quien aún no activa los dos pasos que le exigen
 SOLO_ADMIN = (("DELETE", "/api/reportes/"), ("POST", "/api/simulador"), ("POST", "/api/modelo/reentrenar"),
-              ("*", "/api/usuarios"))
+              ("*", "/api/usuarios"), ("*", "/api/accesos"), ("*", "/api/respaldo"))
 ABRIR_REPORTE = re.compile(r"/api/reportes/\d+")
 
 
@@ -80,39 +87,106 @@ class BaseModel(_BaseModel):
 
 
 # ---------- sesión ----------
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; "
+       "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+CABECERAS = {"X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin", "Content-Security-Policy": CSP,
+             "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Resource-Policy": "same-origin",
+             "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()"}
+MB = 1024 * 1024
+
+
+def _de_otro_sitio(request: Request) -> bool:
+    """¿El navegador avisa que la orden salió de otra página? (así se hace un ataque CSRF)"""
+    if request.method in ("GET", "HEAD", "OPTIONS") or request.url.path.startswith("/api/webhook/"):
+        return False
+    if sitio := request.headers.get("sec-fetch-site"):
+        return sitio not in ("same-origin", "none")
+    origen = request.headers.get("origin")
+    return bool(origen) and urlparse(origen).netloc != request.headers.get("host", "")
+
+
+def _revisar_paso(request: Request) -> Response | None:
+    """Lo que se contesta en lugar de la página, o None si puede pasar."""
+    ruta = request.url.path
+    if _de_otro_sitio(request):
+        return JSONResponse({"error": "La orden llegó desde otra página y no se aceptó."}, 403)
+    if ruta in PUBLICAS or ruta.startswith(CARPETAS_PUBLICAS):
+        return None
+    u, api = request.state.usuario, ruta.startswith("/api/")
+    if not u:
+        return JSONResponse({"error": "Tu sesión terminó. Vuelve a entrar."}, 401) if api else RedirectResponse("/entrar", 303)
+    if cu.falta_dos_pasos(u) and not (ruta in SIN_DOS_PASOS or ruta.startswith("/api/yo/")):
+        return JSONResponse({"error": "Primero activa la verificación en dos pasos.", "falta": "dos_pasos"}, 403) if api else RedirectResponse("/entrar", 303)
+    for metodo, prefijo in SOLO_ADMIN:
+        if ruta.startswith(prefijo) and metodo in ("*", request.method) and u["rol"] != "admin" and "/compartir/" not in ruta:
+            return JSONResponse({"error": "Solo un administrador puede hacer esto."}, 403)
+    # abrir una página o hacer algo es señal de que la persona está; que la pantalla se refresque sola, no
+    if request.method != "GET" or ruta in ("/", "/hoja") or ABRIR_REPORTE.fullmatch(ruta):
+        svc.equipo.visto(u)
+    return None
+
+
 @app.middleware("http")
 async def sesion(request: Request, call_next):
     ruta = request.url.path
-    request.state.usuario = cuentas.de_token(request.cookies.get(cu.COOKIE))
-    if not ruta.startswith(PUBLICAS) and ruta != "/entrar":
-        u = request.state.usuario
-        if not u:
-            if ruta.startswith("/api/"):
-                return JSONResponse({"error": "Tu sesión terminó. Vuelve a entrar."}, 401)
-            return RedirectResponse("/entrar", 303)
-        for metodo, prefijo in SOLO_ADMIN:
-            if ruta.startswith(prefijo) and metodo in ("*", request.method) and u["rol"] != "admin" and "/compartir/" not in ruta:
-                return JSONResponse({"error": "Solo un administrador puede hacer esto."}, 403)
-        # abrir una página o hacer algo es señal de que la persona está; que la pantalla se refresque sola, no
-        if request.method != "GET" or ruta in ("/", "/hoja") or ABRIR_REPORTE.fullmatch(ruta):
-            svc.equipo.visto(u)
-    respuesta = await call_next(request)
-    if ruta.startswith(("/api/", "/entrar", "/hoja")) or ruta == "/":
+    request.state.usuario = None if ruta.startswith("/static/") else cuentas.de_token(request.cookies.get(nombre_cookie(request)))
+    respuesta = _revisar_paso(request) or await call_next(request)
+    if not ruta.startswith("/static/"):
         respuesta.headers["Cache-Control"] = "no-store"
-    respuesta.headers["X-Frame-Options"] = "DENY"
-    respuesta.headers["X-Content-Type-Options"] = "nosniff"
-    respuesta.headers["Referrer-Policy"] = "same-origin"
+    respuesta.headers.update(CABECERAS)
+    if sg.es_https(request):
+        respuesta.headers["Strict-Transport-Security"] = "max-age=31536000"
     return respuesta
+
+
+class LimiteTamano:
+    """Corta los envíos enormes antes de cargarlos completos en la memoria."""
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["method"] in ("GET", "HEAD", "OPTIONS"):
+            return await self.app(scope, receive, send)
+        limite = 11 * MB if scope["path"] == "/api/importar" else 4 * MB
+        largo = dict(scope["headers"]).get(b"content-length", b"")
+        partes, total, mas = [], int(largo) if largo.isdigit() else 0, True
+        if total <= limite:
+            total = 0
+            while mas and total <= limite:
+                m = await receive()
+                if m["type"] != "http.request":
+                    return None                                   # se fue antes de terminar
+                partes.append(m.get("body", b""))
+                total, mas = total + len(partes[-1]), m.get("more_body", False)
+        if total > limite:
+            return await JSONResponse({"error": f"Es demasiado grande. El máximo es {10 if limite > 4 * MB else 4} MB."}, 413)(scope, receive, send)
+        cuerpo = [{"type": "http.request", "body": b"".join(partes), "more_body": False}]
+        return await self.app(scope, lambda: _siguiente(cuerpo, receive), send)
+
+
+async def _siguiente(cuerpo, receive):
+    return cuerpo.pop() if cuerpo else await receive()
+
+
+app.add_middleware(LimiteTamano)
 
 
 def yo(request: Request) -> dict:
     return request.state.usuario
 
 
-def poner_cookie(resp: Response, request: Request, u: dict, recordar=False):
-    token, dur = cuentas.token_sesion(u, recordar)
-    resp.set_cookie(cu.COOKIE, token, max_age=dur, httponly=True, samesite="lax",
-                    secure=request.url.scheme == "https", path="/")
+def nombre_cookie(request: Request) -> str:
+    """Con https se usa el prefijo __Host-: el navegador impide que otra página del mismo dominio la ponga o la cambie."""
+    return ("__Host-" if sg.es_https(request) else "") + cu.COOKIE
+
+
+def quien(request: Request) -> tuple[str, str]:
+    return sg.ip_de(request), sg.dispositivo(request.headers.get("user-agent", ""))
+
+
+def poner_cookie(resp: Response, request: Request, u: dict, recordar=False, metodo="clave"):
+    token, dur = cuentas.abrir_sesion(u, *quien(request), recordar, metodo)
+    resp.set_cookie(nombre_cookie(request), token, max_age=dur, httponly=True, samesite="lax", secure=sg.es_https(request), path="/")
 
 
 @app.exception_handler(ErrorValidacion)
@@ -226,6 +300,7 @@ class Entrada(BaseModel):
     usuario: str
     clave: str
     recordar: bool = False
+    codigo: str = ""                # el de la aplicación, si la cuenta tiene dos pasos
 
 
 class Inicial(BaseModel):
@@ -259,16 +334,35 @@ class CambioClave(BaseModel):
     nueva: str
 
 
+class Confirma(BaseModel):
+    clave: str = ""
+
+
+class Activar(BaseModel):
+    pendiente: str
+    codigo: str
+
+
+class Enlace(BaseModel):
+    enlace: str
+
+
+class Aceptar(Enlace):
+    clave: str
+
+
 # ---------- sesión y cuentas ----------
 @app.get("/api/salud")
 def salud():
+    svc.db._q("SELECT 1")
     return {"ok": True}
 
 
 @app.get("/api/inicial")
-def info_entrada():
-    """Lo que necesita la pantalla de entrada: si falta configurar y qué proveedores hay."""
-    return {"configurar": not cuentas.hay_usuarios(),
+def info_entrada(request: Request):
+    """Lo que necesita la pantalla de entrada: si falta configurar, qué proveedores hay y si quien entró debe activar los dos pasos."""
+    u = yo(request)
+    return {"configurar": not cuentas.hay_usuarios(), "falta_dos_pasos": bool(u and cu.falta_dos_pasos(u)), "min_clave": sg.MIN_CLAVE,
             "proveedores": [{"id": k, "nombre": v["nombre"]} for k, v in cu.proveedores().items()]}
 
 
@@ -276,31 +370,57 @@ def info_entrada():
 def configuracion_inicial(d: Inicial, request: Request):
     if cuentas.hay_usuarios():
         raise HTTPException(409, "La configuración inicial ya se hizo.")
-    espera = cuentas.limitador.bloqueado("inicial")
-    if espera:
+    if cuentas.limitador.bloqueado("inicial"):
         raise cu.ErrorCuenta("Demasiados intentos. Espera unos minutos.")
-    if not secrets.compare_digest(d.codigo.strip(), cuentas.codigo_inicial):
+    if not secrets.compare_digest(d.codigo.strip().encode(), cuentas.codigo_inicial.encode()):
         cuentas.limitador.fallo("inicial")
         raise cu.ErrorCuenta("El código no coincide con el que aparece en la ventana del servidor.")
-    cuentas.crear(d.nombre, d.usuario, d.clave, "admin")
-    u = cuentas.entrar(d.usuario, d.clave, request.client.host if request.client else "")
-    resp = JSONResponse({"usuario": cu.publico(u)})
+    u = cuentas.crear(d.nombre, d.usuario, d.clave, "admin")
+    resp = JSONResponse({"usuario": u})
     poner_cookie(resp, request, u)
     return resp
 
 
 @app.post("/api/sesion")
 def iniciar_sesion(d: Entrada, request: Request):
-    u = cuentas.entrar(d.usuario, d.clave, request.client.host if request.client else "")
+    ip, equipo = quien(request)
+    try:
+        u = cuentas.entrar(d.usuario, d.clave, ip, d.codigo, equipo)
+    except cu.FaltaCodigo:
+        return {"pide_codigo": True}
     resp = JSONResponse({"usuario": cu.publico(u)})
     poner_cookie(resp, request, u, d.recordar)
     return resp
 
 
 @app.delete("/api/sesion")
-def cerrar_sesion():
+def cerrar_sesion(request: Request):
+    if u := yo(request):
+        cuentas.cerrar_sesiones(u["id"], solo=u["sesion"])
+        cuentas.anotar("salio", u["id"], *quien(request))
     resp = JSONResponse({"ok": True})
-    resp.delete_cookie(cu.COOKIE, path="/")
+    resp.delete_cookie(nombre_cookie(request), path="/", secure=sg.es_https(request), httponly=True, samesite="lax")
+    return resp
+
+
+@app.post("/api/invitacion")
+def ver_invitacion(e: Enlace, request: Request):
+    u = cuentas.de_enlace(e.enlace, sg.ip_de(request))
+    return {"nombre": u["nombre"], "usuario": u["usuario"]}
+
+
+@app.post("/api/invitacion/aceptar")
+def aceptar_invitacion(a: Aceptar, request: Request):
+    """La persona elige su contraseña. Si tiene dos pasos, después entra con su código: el enlace solo no basta."""
+    ip, equipo = quien(request)
+    u = cuentas.de_enlace(a.enlace, ip)
+    cuentas.poner_clave(u["id"], a.clave)                   # también gasta el enlace
+    cuentas.anotar("clave", u["id"], ip, equipo, "con enlace")
+    u = cuentas.por_id(u["id"])
+    if u["llave2"]:
+        return {"usuario": cu.publico(u), "entrar": True}
+    resp = JSONResponse({"usuario": cu.publico(u)})
+    poner_cookie(resp, request, u)
     return resp
 
 
@@ -314,48 +434,163 @@ def editar_mi_cuenta(p: Perfil, request: Request):
     return cuentas.actualizar(yo(request)["id"], **p.model_dump(exclude_none=True))
 
 
+@app.get("/api/yo/seguridad")
+def mi_seguridad(request: Request):
+    return cuentas.seguridad_de(yo(request))
+
+
 @app.post("/api/yo/clave")
 def cambiar_mi_clave(c: CambioClave, request: Request):
-    u = yo(request)
-    if u["origen"] != "local" and not u["clave"]:
+    u, (ip, equipo) = yo(request), quien(request)
+    if not u["clave"]:
         raise cu.ErrorCuenta("Entras con tu cuenta institucional; la contraseña se cambia allá.")
-    if not cu.revisar_clave(c.actual, u["clave"]):
-        raise cu.ErrorCuenta("La contraseña actual no es correcta.")
-    cuentas.poner_clave(u["id"], c.nueva)
-    resp = JSONResponse({"ok": True})
-    poner_cookie(resp, request, cuentas.por_id(u["id"]))      # sigue con sesión, las demás se cierran
-    return resp
+    cuentas.confirmar_clave(u, c.actual, ip)
+    if c.actual == c.nueva:
+        raise cu.ErrorCuenta("La contraseña nueva es igual a la anterior.")
+    cuentas.poner_clave(u["id"], c.nueva, menos=u["sesion"])      # sigue con sesión aquí, las demás se cierran
+    cuentas.anotar("clave", u["id"], ip, equipo)
+    return {"ok": True}
+
+
+@app.delete("/api/yo/sesiones")
+def cerrar_mis_otras_sesiones(request: Request):
+    u = yo(request)
+    n = cuentas.cerrar_sesiones(u["id"], menos=u["sesion"])
+    if n:
+        cuentas.anotar("cerro", u["id"], *quien(request), nota=f"{n} {'sesión' if n == 1 else 'sesiones'}")
+    return {"cerradas": n}
+
+
+@app.delete("/api/yo/sesiones/{sid}")
+def cerrar_una_sesion(sid: int, request: Request):
+    u = yo(request)
+    n = cuentas.cerrar_sesiones(u["id"], solo=sid)
+    if n:
+        cuentas.anotar("cerro", u["id"], *quien(request), nota="1 sesión")
+    return {"cerradas": n}
+
+
+@app.post("/api/yo/reconocer")
+def fui_yo(request: Request):
+    cuentas.reconocer(yo(request)["id"])
+    return {"ok": True}
+
+
+@app.post("/api/yo/dos-pasos")
+def empezar_dos_pasos(c: Confirma, request: Request):
+    """Llave nueva para la aplicación. No cuenta hasta que la persona escribe un código correcto."""
+    u = yo(request)
+    cuentas.confirmar_clave(u, c.clave, sg.ip_de(request))
+    llave = sg.nueva_llave()
+    uri = sg.enlace_llave(llave, u["usuario"])
+    return {"llave": llave, "uri": uri, "qr": sg.qr_svg(uri),
+            "pendiente": sg.firmar({"dp": u["id"], "l": llave, "e": int(time.time()) + 900})}
+
+
+@app.post("/api/yo/dos-pasos/activar")
+def activar_dos_pasos(a: Activar, request: Request):
+    u, (ip, equipo) = yo(request), quien(request)
+    codigos = cuentas.activar_dos_pasos(u, a.pendiente, a.codigo)
+    cuentas.anotar("dos_pasos_si", u["id"], ip, equipo)
+    return {"codigos": codigos}
+
+
+@app.post("/api/yo/dos-pasos/respaldo")
+def otros_codigos(c: Confirma, request: Request):
+    u = yo(request)
+    cuentas.confirmar_clave(u, c.clave, sg.ip_de(request))
+    if not u["llave2"]:
+        raise cu.ErrorCuenta("Primero activa la verificación en dos pasos.")
+    return {"codigos": cuentas.nuevos_respaldos(u["id"])}
+
+
+@app.post("/api/yo/dos-pasos/quitar")
+def quitar_dos_pasos(c: Confirma, request: Request):
+    u, (ip, equipo) = yo(request), quien(request)
+    if cu.exige_dos_pasos(u):
+        raise cu.ErrorCuenta("En tu cuenta es obligatoria. Si cambiaste de teléfono, configúrala de nuevo.")
+    cuentas.confirmar_clave(u, c.clave, ip)
+    cuentas.quitar_dos_pasos(u["id"])
+    cuentas.anotar("dos_pasos_no", u["id"], ip, equipo)
+    return {"ok": True}
 
 
 @app.get("/api/usuarios")
 def usuarios():
-    return cuentas.listar()
+    return cuentas.listar_admin()
+
+
+def _enlace(request: Request, uid: int, quitar_clave=True) -> dict:
+    token = cuentas.invitar(uid, yo(request)["nombre"], quitar_clave)
+    cuentas.anotar("enlace", uid, *quien(request), nota=f"lo creó {yo(request)['nombre']}")
+    base = (os.getenv("APP_URL") or os.getenv("RENDER_EXTERNAL_URL") or str(request.base_url)).rstrip("/")
+    return {"enlace": f"{base}/entrar?invitacion#invita={token}", "horas": cu.VIGENCIA_ENLACE_H}
 
 
 @app.post("/api/usuarios")
-def crear_usuario(n: NuevoUsuario):
-    temporal = cu.clave_temporal()
-    u = cuentas.crear(n.nombre, n.usuario, temporal, n.rol, n.correo)
-    return {"usuario": u, "clave_temporal": temporal}
+def crear_usuario(n: NuevoUsuario, request: Request):
+    u = cuentas.crear(n.nombre, n.usuario, None, n.rol, n.correo)
+    cuentas.anotar("alta", u["id"], *quien(request), nota=f"por {yo(request)['nombre']}")
+    return {"usuario": u, **_enlace(request, u["id"])}
 
 
 @app.patch("/api/usuarios/{uid}")
 def cambiar_usuario(uid: int, c: CambioUsuario, request: Request):
     if uid == yo(request)["id"] and (c.activo is False or (c.rol and c.rol != "admin")):
         raise cu.ErrorCuenta("No puedes quitarte a ti mismo el acceso de administrador.")
+    antes = cuentas.por_id(uid)
     r = cuentas.actualizar(uid, **c.model_dump(exclude_none=True))
+    cambios = [t for si, t in ((c.activo is not None and bool(antes["activo"]) != r["activo"], "reactivada" if r["activo"] else "desactivada"),
+                               (antes["rol"] != r["rol"], "ahora es administrador" if r["rol"] == "admin" else "ya no es administrador"),
+                               (antes["correo"] != r["correo"], "cambió el correo")) if si]
+    if cambios:
+        cuentas.anotar("cuenta", uid, *quien(request), nota=f"{', '.join(cambios)} (por {yo(request)['nombre']})")
     if c.activo is False:
         svc.equilibrar()                                # lo que tenía pasa a otras personas
     return r
 
 
-@app.post("/api/usuarios/{uid}/clave")
-def restablecer_clave(uid: int):
+@app.post("/api/usuarios/{uid}/enlace")
+def restablecer_acceso(uid: int, request: Request):
+    """Para quien olvidó su contraseña o perdió su invitación."""
+    if uid == yo(request)["id"]:
+        raise cu.ErrorCuenta("Tu propia contraseña se cambia en «Mi cuenta».")
+    return _enlace(request, uid)
+
+
+@app.delete("/api/usuarios/{uid}/dos-pasos")
+def quitar_dos_pasos_a(uid: int, request: Request):
+    """Para quien perdió el teléfono y sus códigos de respaldo."""
     if not cuentas.por_id(uid):
         raise cu.ErrorCuenta("Esa persona no existe.")
-    temporal = cu.clave_temporal()
-    cuentas.poner_clave(uid, temporal)
-    return {"clave_temporal": temporal}
+    if uid == yo(request)["id"]:
+        raise cu.ErrorCuenta("La tuya se cambia en «Mi cuenta».")
+    cuentas.quitar_dos_pasos(uid)
+    cuentas.cerrar_sesiones(uid)
+    cuentas.anotar("dos_pasos_no", uid, *quien(request), nota=f"por {yo(request)['nombre']}")
+    return {"ok": True}
+
+
+@app.delete("/api/usuarios/{uid}/sesiones")
+def cerrar_sesiones_de(uid: int, request: Request):
+    n = cuentas.cerrar_sesiones(uid, menos=yo(request)["sesion"])
+    cuentas.anotar("cerro", uid, *quien(request), nota=f"por {yo(request)['nombre']}")
+    return {"cerradas": n}
+
+
+@app.get("/api/accesos")
+def accesos():
+    return cuentas.accesos(n=100)
+
+
+@app.post("/api/respaldo")
+def descargar_respaldo(c: Confirma, request: Request):
+    """Copia completa para guardarla fuera del servidor. No lleva contraseñas ni sesiones, pero sí todos los reportes."""
+    u = yo(request)
+    cuentas.confirmar_clave(u, c.clave, sg.ip_de(request))
+    datos = copia_para_descargar(svc.db)
+    cuentas.anotar("copia", u["id"], *quien(request))
+    return Response(datos, media_type="application/gzip", headers={"Content-Disposition": f'attachment; filename="respaldo_{date.today()}.db.gz"'})
 
 
 # ---------- inicio institucional (OpenID Connect) ----------
@@ -371,7 +606,7 @@ def auth_iniciar(prov: str, request: Request):
     url, cookie = cu.url_autorizacion(prov, _redirect_uri(request, prov))
     resp = RedirectResponse(url, 303)
     resp.set_cookie(cu.COOKIE_OIDC, cookie, max_age=600, httponly=True, samesite="lax",
-                    secure=request.url.scheme == "https", path="/auth/")
+                    secure=sg.es_https(request), path="/auth/")
     return resp
 
 
@@ -388,15 +623,14 @@ def auth_volver(prov: str, request: Request, code: str = "", state: str = "", er
         return fallo("La solicitud expiró. Intenta de nuevo.")
     try:
         datos = cu.intercambiar_codigo(prov, code, _redirect_uri(request, prov))
-        correo, nombre = cu.validar_identidad(prov, datos, guardado["n"])
-        u = cu.usuario_institucional(cuentas, prov, correo, nombre)
+        u = cu.usuario_institucional(cuentas, prov, *cu.validar_identidad(prov, datos, guardado["n"]))
     except cu.ErrorCuenta as e:
         return fallo(str(e))
     except Exception:  # noqa: BLE001 — red caída, proveedor no responde…
         return fallo("No se pudo conectar con el proveedor. Intenta más tarde.")
     resp = RedirectResponse("/", 303)
     resp.delete_cookie(cu.COOKIE_OIDC, path="/auth/")
-    poner_cookie(resp, request, u)
+    poner_cookie(resp, request, u, metodo=prov)
     return resp
 
 
@@ -471,7 +705,7 @@ def version():
 @app.post("/api/mensajes")
 def nuevo_mensaje(m: Mensaje, request: Request):
     """Entrada para Make.com u otros sistemas: con el encabezado X-Token, o desde una cuenta si no hay token definido."""
-    if TOKEN_ENTRADA and not secrets.compare_digest(request.headers.get("x-token", ""), TOKEN_ENTRADA):
+    if TOKEN_ENTRADA and not secrets.compare_digest(request.headers.get("x-token", "").encode(), TOKEN_ENTRADA.encode()):
         raise HTTPException(401, "Token inválido")
     if not TOKEN_ENTRADA and not yo(request):
         raise HTTPException(403, "Falta definir APP_TOKEN_ENTRADA en el servidor para recibir mensajes de otros sistemas.")
@@ -542,8 +776,9 @@ def hoja_destino(u: dict, tabla_id: int | None) -> int:
 @app.post("/api/ingresar")
 def ingresar_desde_interfaz(m: Mensaje, request: Request):
     u = yo(request)
+    # si el envío se repite porque se cortó la conexión, trae el mismo número y no se duplica
     return svc.ingresar(m.texto, m.canal, m.remitente, usuario=u["nombre"], elegidos=m.elegidos,
-                        tabla_id=hoja_destino(u, m.tabla_id))
+                        tabla_id=hoja_destino(u, m.tabla_id), externo_id=f"web:{u['id']}:{m.externo_id}" if m.externo_id else "")
 
 
 @app.post("/api/reportes/lote")
@@ -907,7 +1142,7 @@ def tablero(request: Request):
     return {"version": svc.db.version(), "filas": filas, "kpi": analitica.indicadores(filas),
             "resumen_hoy": analitica.resumen_texto(hoy, "hoy"), "piloto": piloto.resumen(),
             "hoy": {"total": len(hoy), "por_tipo": dict(analitica.Counter(f["tipo"] for f in hoy).most_common())},
-            "opciones": opciones(), **del_equipo(yo(request)),
+            "opciones": opciones(), **del_equipo(yo(request)), "aviso_acceso": cuentas.aviso_de(yo(request)),
             "hojas": {h["id"]: hoja_publica(h, yo(request)) for h in svc.db.tablas()},
             "proyectos": [proyecto_publico(x, yo(request)) for x in svc.db.proyectos()]}
 
@@ -1016,7 +1251,8 @@ app.mount("/static", StaticFiles(directory=AQUI / "static"), name="static")
 
 @app.get("/entrar")
 def entrar(request: Request):
-    if request.state.usuario:
+    # una invitación se abre aunque en ese equipo haya otra sesión
+    if request.state.usuario and "invitacion" not in request.query_params and not cu.falta_dos_pasos(request.state.usuario):
         return RedirectResponse("/", 303)
     return FileResponse(AQUI / "static" / "entrar.html")
 

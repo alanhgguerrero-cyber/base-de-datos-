@@ -41,23 +41,51 @@ python -m uvicorn main:app --port 8000
 En Mac, usa `python3` y `pip3`.
 
 - La primera vez, la hoja se llena con 30 reportes sintéticos. Con `SEMBRAR=0` arranca vacía.
-- Pruebas: `pip install -r requirements-dev.txt` y luego `python -m pytest -q` (141 pruebas).
+- Pruebas: `pip install -r requirements-dev.txt` y luego `python -m pytest -q` (201 pruebas).
 
 ## Cuentas y permisos
 
 | Rol | Puede |
 |---|---|
 | **Equipo** | Registrar, confirmar, corregir, tomar, pasar, compartir y dar seguimiento a reportes; descargar; cambiar su nombre, tema y contraseña. |
-| **Administrador** | Todo lo anterior, más: agregar personas, cambiar roles, generar contraseñas nuevas, desactivar cuentas, eliminar reportes, reentrenar la red y usar el simulador. |
+| **Administrador** | Todo lo anterior, más: agregar personas, cambiar roles, mandar enlaces de acceso, cerrar sesiones, desactivar cuentas, descargar una copia de los datos, eliminar reportes, reentrenar la red y usar el simulador. |
 
-- **Agregar a alguien:** *Equipo → Agregar persona*. El sistema genera una contraseña temporal (p. ej. `brisa-faro-482`) que se muestra **una sola vez**. La persona la cambia en *Mi cuenta*.
 - **Cada cambio queda con el nombre de quien lo hizo,** en el historial del reporte y en la hoja Historial del Excel.
-- **Seguridad:**
-  - las contraseñas se guardan cifradas con PBKDF2-SHA256, nunca en texto;
-  - la sesión vive en una cookie firmada que JavaScript no puede leer;
-  - tras varios intentos fallidos, esa cuenta queda bloqueada unos minutos, sin afectar a las demás;
-  - cambiar la contraseña o desactivar a alguien cierra sus otras sesiones;
-  - siempre queda al menos un administrador.
+- Siempre queda al menos un administrador.
+
+### Dar de alta a alguien
+
+1. *Equipo → Agregar persona* y *Crear y obtener enlace*.
+2. Mándale el enlace **solo a esa persona**. Sirve una vez y vence en 3 días.
+3. Con él elige su contraseña. Nadie más la conoce, ni el administrador.
+
+| Situación | Qué hacer (*Equipo → ⋯* junto a la persona) |
+|---|---|
+| Olvidó su contraseña o venció su enlace | **Olvidó su contraseña / Mandar otro enlace.** La anterior deja de servir al momento. |
+| Perdió su teléfono | Entra con un código de respaldo. Si no los tiene, **Perdió su teléfono** (confírmalo en persona). |
+| Perdió o le robaron un equipo | **Cerrar sus sesiones** y darle un enlace nuevo. |
+| Ya no trabaja en el área | **Desactivar.** Sus reportes y su historial se conservan. |
+| El único administrador no puede entrar | En el servidor: `python -m sistema.cuentas enlace USUARIO` (agrega `--sin-dos-pasos` si perdió el teléfono). En Render se escribe en la pestaña *Shell*. |
+
+### Cómo se protege cada cuenta
+
+- **Contraseña:** 10 caracteres o más; se rechazan las comunes y las que llevan el nombre. Se guarda como huella (PBKDF2-SHA256, 600,000 vueltas), nunca en texto.
+- **Verificación en dos pasos:** código de 6 dígitos de Google Authenticator, Microsoft Authenticator o similar, con 8 códigos de respaldo de un solo uso. En Render es obligatoria para administradores (`EXIGIR_DOS_PASOS=admin`); con `todos` lo es para el equipo entero.
+- **Sesiones:** duran 12 horas, o 30 días con «Recordarme» (7 si no se usa). En *Mi cuenta* se ve dónde está abierta y se cierra a distancia. Cambiar la contraseña cierra las demás.
+- **Avisos:** si alguien entra desde un equipo nuevo, la persona lo ve al abrir el sistema y puede responder «No fui yo».
+- **Actividad:** quedan anotados entradas, intentos fallidos y cambios de cuenta. Cada quien ve lo suyo; los administradores, todo.
+- **Intentos repetidos:** la cuenta y la dirección de internet se frenan unos minutos, sin bloquear a los demás.
+
+### Cómo se protege el sistema
+
+- Rechaza órdenes enviadas desde otras páginas web, archivos enormes y Excel preparados para saturarlo.
+- El navegador solo ejecuta los programas del propio sistema (política de contenido estricta).
+- El servidor corre sin permisos de administrador y sus archivos solo los lee él.
+- Cada respaldo se comprueba y se comprime. El que se descarga no lleva contraseñas ni llaves.
+
+**Lo que depende de ustedes:** usar siempre `https://`, no compartir cuentas, desactivar a quien se va y guardar de vez en cuando una copia fuera del servidor (*Equipo → Seguridad del equipo*).
+
+**Lo que falta:** una revisión de seguridad hecha por alguien externo, por ejemplo el área de TI, antes de usarlo con datos delicados.
 
 ### Asignación automática
 
@@ -103,7 +131,7 @@ Se enciende con el servidor y revisa cada minuto. No hay que hacer nada:
 | Qué | Cuándo | Dónde queda |
 |---|---|---|
 | **Repartir** el trabajo | Cada minuto | Asigna lo que no tiene responsable, lo de quien no vino y las urgencias que nadie empezó. |
-| **Respaldo** de la base de datos | Una vez al día, y cada hora si algo cambió | `datos/respaldos/`. Guarda los últimos 14 días y las últimas 24 horas. |
+| **Respaldo** de la base de datos | Una vez al día, y cada hora si algo cambió | `datos/respaldos/`, comprimido y comprobado. Guarda los últimos 14 días y las últimas 24 horas. |
 | **Informe del día** en Excel completo | A las 20:00. Si el servidor estaba apagado a esa hora, lo genera al encender. | `datos/informes/`. Se descarga desde la pantalla sencilla, en "Informes diarios guardados". |
 | **Aprender** de las correcciones del equipo | Al juntar 15 correcciones nuevas | La red nueva **solo reemplaza a la actual si es igual o más exacta** en los mensajes de prueba; si no, se conserva la anterior. |
 | **Vigilar tiempos** | Siempre | Marca "Ya pasó su tiempo" en los reportes abiertos que excedieron su tiempo objetivo. |
@@ -154,8 +182,10 @@ En la pantalla sencilla: **Descargar Excel**, eliges el periodo (hoy, ayer, 7 d�
 | Excel completo | `sistema/excel.py` | El libro de 6 hojas descrito arriba. |
 | Importación | `sistema/importar.py` | Lee Excel o CSV, reconoce columnas, vista previa, continuar o tabla nueva. |
 | Exportación | `sistema/exportar.py` | CSV (Excel lo abre con acentos correctos), Excel (con formato y una hoja Resumen con fórmulas vivas), Word, PDF y JSON. |
-| Servidor | `main.py` | FastAPI. Documentación interactiva de la API en `/api/docs`. |
-| Cuentas | `sistema/cuentas.py` | Usuarios, contraseñas, sesiones, bloqueo por intentos e inicio institucional (OpenID Connect). |
+| Servidor | `main.py` | FastAPI: rutas, permisos y protección de cada petición. |
+| Cuentas | `sistema/cuentas.py` | Usuarios, invitaciones, sesiones, dos pasos, actividad e inicio institucional (OpenID Connect). |
+| Seguridad | `sistema/seguridad.py` | Contraseñas, códigos de dos pasos, límites de intentos. |
+| Respaldos | `sistema/respaldo.py` | Copias comprobadas, copia para descargar y restauración. |
 | Aplicación | `static/index.html`, `ui.js`, `app.css` | Menú, inicio, formulario, reportes, detalle, descargas, equipo y cuenta. |
 | Entrada | `static/entrar.html`, `entrar.js` | Bienvenida, inicio de sesión y configuración inicial. |
 | Diseño y temas | `static/ui.css`, `tema.js` | Colores claro/oscuro, componentes y animaciones (ondas, transiciones). Respeta la opción del sistema de "reducir movimiento". |
@@ -344,6 +374,15 @@ Así el sistema queda encendido siempre, con una dirección `https://…` a la q
 
 **El piloto automático también trabaja en Render.** Los respaldos, los informes diarios y la bitácora se guardan en el disco `/datos`.
 
+**Recuperar un respaldo** (en la pestaña *Shell* de Render, o en la carpeta `app`):
+
+```bash
+python -m sistema.respaldo lista
+python -m sistema.respaldo restaurar ARCHIVO      # guarda antes lo que hay ahora; después reinicia el servicio
+```
+
+**Enterarte si se cae:** un servicio gratuito como UptimeRobot puede consultar `https://TU-SERVIDOR/api/salud` cada 5 minutos y avisarte por correo.
+
 **Cada vez que cambies el código** y lo subas a GitHub, Render lo actualiza solo. Los reportes y la red reentrenada viven en el disco `/datos`, así que no se pierden.
 
 ### Variables de entorno
@@ -351,7 +390,9 @@ Así el sistema queda encendido siempre, con una dirección `https://…` a la q
 | Variable | Para qué |
 |---|---|
 | `APP_CODIGO_INICIAL` | Código para crear la cuenta de administrador. Si no se define, se genera uno y se muestra en la ventana o en los registros. |
-| `APP_SECRETO` | Clave para firmar sesiones. Si no se define, se crea `datos/secreto.key`. |
+| `APP_SECRETO` | Clave que protege las llaves de los dos pasos. Si no se define, se crea `datos/secreto.key`. |
+| `EXIGIR_DOS_PASOS` | `admin` (así viene en Render) o `todos`. Vacío: cada quien decide. |
+| `IP_CABECERA` | Solo si hay otro intermediario delante: encabezado con la dirección real de quien entra. |
 | `APP_URL`, `MS_CLIENT_ID`, `MS_CLIENT_SECRET`, `MS_TENANT`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_DOMINIO`, `DOMINIOS_PERMITIDOS`, `ALTA_AUTOMATICA` | Cuenta institucional (ver arriba). |
 | `APP_TOKEN_ENTRADA` | Protege `/api/mensajes` (Make.com). Sin él, solo se aceptan mensajes de quien inició sesión. |
 | `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET` | Activan el webhook de WhatsApp. Hacen falta los dos. |
@@ -371,7 +412,7 @@ docker run -d -p 8000:8000 -v reportes-datos:/datos \
 **Usa siempre HTTPS** (Render lo incluye), para que las contraseñas y la sesión viajen cifradas.
 
 **Límites de esta versión:**
-- Para recuperar una contraseña olvidada, un administrador genera una nueva; no hay recuperación por correo.
+- Para recuperar una contraseña olvidada, un administrador manda un enlace nuevo; el sistema no envía correos.
 - SQLite alcanza para un equipo. Si hay muchas personas usándolo al mismo tiempo, convendría pasar a PostgreSQL.
 
 ## Agregar áreas, personas o tipos

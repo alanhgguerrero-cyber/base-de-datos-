@@ -33,15 +33,15 @@
 .clave .entrada{padding-right:52px}
 .clave button{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:40px;height:40px;border:0;background:none;color:var(--mut);cursor:pointer;border-radius:10px}
 .clave button:hover{background:var(--sup2);color:var(--tinta)}
-.error{background:var(--rojo-s);color:var(--rojo);padding:12px 14px;border-radius:12px;font-weight:600;font-size:15px}
 .tema-btn{position:absolute;top:18px;right:18px}
-.codigo{letter-spacing:.35em;font-size:22px;text-align:center;font-weight:700}
+.tarjeta.ancha{width:min(480px,100%)}
 @media (max-width:900px){
   .pagina{grid-template-columns:1fr}
-  .panel{min-height:auto;padding:28px 22px 110px;gap:22px}
-  .panel .bienvenida{margin:0}
+  .panel{min-height:auto;padding:22px 22px 62px;gap:0}
+  .panel .bienvenida{display:none}
+  .panel .mar{height:100%}
   .ventajas{display:none}
-  .lado{padding:28px 18px 48px;margin-top:-40px;background:var(--bg);border-radius:26px 26px 0 0;z-index:3}
+  .lado{padding:28px 18px 48px;margin-top:-28px;background:var(--bg);border-radius:26px 26px 0 0;z-index:3}
 }
 </style>
 </head>
@@ -63,12 +63,12 @@
   <section class="panel">
     <div class="logo"><span>R</span>Reportes</div>
     <div class="bienvenida">
-      <h1>Bienvenido al sistema de reportes</h1>
-      <p>Registra lo que pasa en el área, da seguimiento hasta resolverlo y descarga el informe en Excel cuando lo necesites.</p>
+      <h1>Sistema de reportes</h1>
+      <p>Registra lo que pasa en el área y da seguimiento hasta resolverlo.</p>
       <ul class="ventajas">
         <li style="--i:0"><svg class="i"><use href="#i-chispa"/></svg>La IA entiende cada mensaje y propone cómo clasificarlo</li>
-        <li style="--i:1"><svg class="i"><use href="#i-equipo"/></svg>Todo el equipo ve lo pendiente al momento</li>
-        <li style="--i:2"><svg class="i"><use href="#i-descargar"/></svg>Un Excel completo, con gráficas, en un clic</li>
+        <li style="--i:1"><svg class="i"><use href="#i-equipo"/></svg>Todo el equipo ve lo pendiente</li>
+        <li style="--i:2"><svg class="i"><use href="#i-descargar"/></svg>El informe en Excel, en un clic</li>
       </ul>
     </div>
     <div class="mar" aria-hidden="true">
@@ -82,7 +82,7 @@
     <button class="btn texto chico tema-btn" id="bTema" type="button" aria-label="Cambiar tema"></button>
 
     <form class="tarjeta" id="fEntrar" novalidate>
-      <div><h2>Inicia sesión</h2><p class="mut" id="subEntrar">Entra con tu usuario y contraseña.</p></div>
+      <h2>Entrar</h2>
       <div class="prov" id="prov" hidden></div>
       <div class="separa" id="separa" hidden>o con tu usuario</div>
       <div id="eEntrar" class="error" role="alert" hidden></div>
@@ -91,24 +91,51 @@
       <div class="campo"><label for="clave">Contraseña</label>
         <div class="clave"><input class="entrada" id="clave" type="password" autocomplete="current-password" required>
           <button type="button" data-ver="clave" aria-label="Mostrar contraseña"><svg class="i"><use href="#i-ojo"/></svg></button></div></div>
-      <label class="casilla"><input type="checkbox" id="recordar"> Mantener la sesión en este equipo</label>
+      <label class="casilla"><input type="checkbox" id="recordar"><span>Recordarme en este equipo<br><span class="ayuda">Solo si el equipo es tuyo</span></span></label>
       <button class="btn pri grande" id="bEntrar">Entrar</button>
-      <p class="ayuda">¿Olvidaste tu contraseña? Pide a un administrador que la restablezca.</p>
+      <p class="ayuda">¿Olvidaste tu contraseña? Pide un enlace nuevo a un administrador.</p>
     </form>
+
+    <form class="tarjeta" id="fCodigo" novalidate hidden>
+      <div><h2>Escribe tu código</h2><p class="mut">Abre la aplicación de autenticación en tu teléfono y escribe los 6 dígitos que aparecen.</p></div>
+      <div id="eCodigo" class="error" role="alert" hidden></div>
+      <input class="entrada codigo" id="cod2" inputmode="numeric" maxlength="12" autocomplete="one-time-code" aria-label="Código de verificación">
+      <button class="btn pri grande" id="bCodigo">Entrar</button>
+      <div class="separa"></div>
+      <div><button type="button" class="btn texto chico" id="bRespaldo">No tengo mi teléfono</button><button type="button" class="btn texto chico" id="bVolver">Volver</button></div>
+    </form>
+
+    <form class="tarjeta" id="fInvita" novalidate hidden>
+      <div><h2 id="invHola">Elige tu contraseña</h2><p class="mut" id="invSub">Comprobando tu enlace…</p></div>
+      <div id="eInvita" class="error" role="alert" hidden></div>
+      <div id="invCampos" class="tarjeta" hidden>
+        <input id="invUsuario" autocomplete="username" hidden>
+        <div class="campo"><label for="nClave">Contraseña nueva</label>
+          <div class="clave"><input class="entrada" id="nClave" type="password" autocomplete="new-password" required><button type="button" data-ver="nClave" aria-label="Mostrar contraseña"><svg class="i"><use href="#i-ojo"/></svg></button></div>
+          <div id="nMide"></div></div>
+        <button class="btn pri grande" id="bInvita">Guardar y entrar</button>
+        <p class="ayuda">Solo tú la conoces: ni el administrador puede verla.</p></div>
+      <a class="btn sec" id="invEntrar" href="/entrar" hidden>Ir a la pantalla de entrada</a>
+    </form>
+
+    <div class="tarjeta ancha" id="fDos" hidden>
+      <div><h2>Protege tu cuenta</h2><p class="mut">Tu cuenta puede cambiar cosas importantes, así que además de la contraseña pide un código de tu teléfono. Se configura una sola vez.</p></div>
+      <div id="dosCaja"></div>
+      <button type="button" class="btn texto chico" id="bSalir">Cerrar sesión</button>
+    </div>
 
     <form class="tarjeta" id="fInicial" novalidate hidden>
       <div><h2>Configuración inicial</h2>
-        <p class="mut">Crea la cuenta de administrador. Escribe el código de 6 dígitos que aparece en la ventana negra del servidor (o en los registros de Render).</p></div>
+        <p class="mut">Crea la cuenta de administrador. El código de 6 dígitos aparece en la ventana del servidor (o en los registros de Render).</p></div>
       <div id="eInicial" class="error" role="alert" hidden></div>
       <div class="campo"><label for="codigo">Código del servidor</label>
-        <input class="entrada codigo" id="codigo" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required></div>
+        <input class="entrada codigo" id="codigo" inputmode="numeric" maxlength="6" autocomplete="off" required></div>
       <div class="campo"><label for="iNombre">Tu nombre</label><input class="entrada" id="iNombre" autocomplete="name" required></div>
       <div class="campo"><label for="iUsuario">Usuario</label><input class="entrada" id="iUsuario" autocomplete="username" autocapitalize="none" spellcheck="false" required>
-        <span class="ayuda">Con esto entrarás. Ej.: maricela o maricela@empresa.mx</span></div>
+        <span class="ayuda">Con esto entrarás. Ej.: maricela</span></div>
       <div class="campo"><label for="iClave">Contraseña</label>
         <div class="clave"><input class="entrada" id="iClave" type="password" autocomplete="new-password" required>
-          <button type="button" data-ver="iClave" aria-label="Mostrar contraseña"><svg class="i"><use href="#i-ojo"/></svg></button></div>
-        <span class="ayuda">Al menos 8 caracteres, con letras y números.</span></div>
+          <button type="button" data-ver="iClave" aria-label="Mostrar contraseña"><svg class="i"><use href="#i-ojo"/></svg></button></div><div id="iMide"></div></div>
       <button class="btn pri grande" id="bInicial">Crear cuenta y entrar</button>
     </form>
   </section>
@@ -123,6 +150,7 @@
   <symbol id="i-luna" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/></symbol>
   <symbol id="i-auto" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20h7M12 16.5V20"/></symbol>
 </defs></svg>
+<script src="/static/seguro.js"></script>
 <script src="/static/entrar.js"></script>
 </body>
 </html>

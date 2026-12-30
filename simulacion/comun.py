@@ -78,6 +78,13 @@ def firmado(datos) -> dict:
     return {"content": b, "headers": {"Content-Type": "application/json", "X-Hub-Signature-256": "sha256=" + hmac.new(SECRETO.encode(), b, hashlib.sha256).hexdigest()}}
 
 
+def aceptar(cliente, enlace: str) -> str:
+    """Hace lo que haría la persona invitada: abre su enlace y elige su contraseña."""
+    clave = "tres palabras " + hashlib.sha256(enlace.encode()).hexdigest()[:8]
+    cliente.post("/api/invitacion/aceptar", json={"enlace": enlace.split("#invita=")[1], "clave": clave}).raise_for_status()
+    return clave
+
+
 def pct(xs, p):
     xs = sorted(xs)
     return round(xs[min(len(xs) - 1, int(len(xs) * p))], 1) if xs else None

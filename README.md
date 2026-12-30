@@ -38,6 +38,7 @@ python -m uvicorn main:app --port 8000
 ## Qué incluye
 
 - **Cuentas:** una por persona, con roles de equipo o administrador, e inicio de sesión institucional opcional (Microsoft 365 / Google Workspace).
+- **Seguridad:** cada quien elige su contraseña con un enlace de un solo uso; verificación en dos pasos (obligatoria para administradores en la nube), sesiones que se cierran a distancia, aviso de equipos nuevos y registro de actividad. Detalles en [`app/README.md`](app/README.md#cómo-se-protege-cada-cuenta).
 - **Asignación:** según qué atiende cada persona, su turno y sus pendientes. Se ve y se cambia en el apartado *Asignación*.
 - **Compartir:** un reporte se envía a otras cuentas, o como texto para WhatsApp.
 - **Hojas y proyectos:**
@@ -50,7 +51,7 @@ python -m uvicorn main:app --port 8000
   - arrastrar un Excel descargado para continuar con esa hoja.
 - **Piloto automático:** asignación, respaldos, informe diario y reentrenamiento con control de calidad.
 - **Apariencia:** temas claro y oscuro, y animaciones que respetan la opción de «reducir movimiento».
-- **Pruebas y despliegue:** 141 pruebas automáticas (`cd app && python -m pytest -q`); listo para Render (`render.yaml`) o Docker.
+- **Pruebas y despliegue:** 201 pruebas automáticas (`cd app && python -m pytest -q`); listo para Render (`render.yaml`) o Docker.
 
 ## Página de demostración (GitHub Pages)
 

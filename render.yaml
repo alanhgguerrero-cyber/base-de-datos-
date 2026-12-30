@@ -15,6 +15,8 @@ services:
     envVars:
       - key: APP_CODIGO_INICIAL
         sync: false          # Render te lo pide: 6 dígitos que tú eliges para crear la cuenta de administrador
+      - key: EXIGIR_DOS_PASOS
+        value: admin         # los administradores entran con contraseña y código del teléfono; «todos» lo pide a cada persona
       - key: APP_TOKEN_ENTRADA
         generateValue: true  # token para Make.com (encabezado X-Token)
       # WhatsApp (opcional): agrega WHATSAPP_VERIFY_TOKEN y WHATSAPP_APP_SECRET en Render → Environment. Sin la segunda se rechazan los mensajes.

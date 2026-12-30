@@ -160,3 +160,22 @@ dialog .pie{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
   .mar svg{animation:none}
 }
+
+/* ---------- contraseñas y dos pasos (entrada y «Mi cuenta») ---------- */
+.error{background:var(--rojo-s);color:var(--rojo);padding:12px 14px;border-radius:12px;font-weight:600;font-size:15px}
+.codigo{letter-spacing:.3em;font-size:22px;text-align:center;font-weight:700}
+.medidor{display:grid;gap:5px;font-size:14px;color:var(--mut)}
+.medidor .pista{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.medidor .pista i{height:5px;border-radius:9px;background:var(--sup3);transition:background .2s}
+.medidor.n1 i:nth-child(1){background:var(--rojo)}
+.medidor.n2 i:nth-child(-n+2){background:var(--ambar)}
+.medidor.n3 i{background:var(--verde)}
+.dp{display:grid;gap:14px;max-width:480px}
+.dp h3{font-size:17px}
+.dp .acciones{display:flex;gap:10px;flex-wrap:wrap}
+.dp-qr{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.dp-qr>svg{width:172px;height:172px;border-radius:12px;border:1px solid var(--linea);flex:none}
+.dp-qr>div{display:grid;gap:8px;justify-items:start;flex:1 1 190px}
+.dp-llave{font:600 14.5px/1.5 ui-monospace,Consolas,monospace;word-spacing:.15em;overflow-wrap:anywhere;user-select:all}
+.dp-codigos{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.dp-codigos code{font:650 16px ui-monospace,Consolas,monospace;padding:10px;border-radius:10px;background:var(--sup2);text-align:center}

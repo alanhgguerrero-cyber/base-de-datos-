@@ -85,11 +85,12 @@ def test_admin_da_de_alta_y_permisos_de_equipo(sistema_nuevo):
     admin = cliente()
     assert entrar(admin, "ana", "clave-segura-1").status_code == 200
     alta = admin.post("/api/usuarios", json={"nombre": "Rosario López", "usuario": "rosario", "rol": "equipo"}).json()
-    temporal = alta["clave_temporal"]
-    assert alta["usuario"]["rol"] == "equipo" and len(temporal) >= 8
+    enlace = alta["enlace"].split("#invita=")[1]
+    assert alta["usuario"]["rol"] == "equipo" and admin.get("/api/usuarios").json()[1]["acceso"] == "invitado"
 
     ros = cliente()
-    assert entrar(ros, "rosario", temporal).status_code == 200
+    assert ros.post("/api/invitacion", json={"enlace": enlace}).json() == {"nombre": "Rosario López", "usuario": "rosario"}
+    assert ros.post("/api/invitacion/aceptar", json={"enlace": enlace, "clave": "tres gatos azules"}).status_code == 200
     assert ros.get("/api/usuarios").status_code == 403
     rid = ros.post("/api/ingresar", json={"texto": "falta garrafón en puerta 1", "canal": "Radio"}).json()["id"]
     assert ros.delete(f"/api/reportes/{rid}").status_code == 403
@@ -149,13 +150,13 @@ def _vuelta(monkeypatch, correo, **extra):
     q = parse_qs(destino.query)
     datos = cu.verificar(r.cookies.get(cu.COOKIE_OIDC) or c.cookies.get(cu.COOKIE_OIDC))
     reclamos = {"aud": "app-123", "nonce": datos["n"], "exp": time.time() + 300,
-                "iss": "https://login.microsoftonline.com/tenant-abc/v2.0", "email": correo, "name": "Sofía Ruiz", **extra}
+                "iss": "https://login.microsoftonline.com/tenant-abc/v2.0", "email": correo, "oid": "id-de-" + correo, "name": "Sofía Ruiz", **extra}
     monkeypatch.setattr(cu, "intercambiar_codigo", lambda prov, code, uri: reclamos)
     return c, c.get("/auth/microsoft/callback", params={"code": "x", "state": q["state"][0]}, follow_redirects=False)
 
 
 def test_microsoft_crea_cuenta_de_equipo(monkeypatch, microsoft):
-    assert main.info_entrada()["proveedores"] == [{"id": "microsoft", "nombre": "Microsoft"}]
+    assert cliente().get("/api/inicial").json()["proveedores"] == [{"id": "microsoft", "nombre": "Microsoft"}]
     c, r = _vuelta(monkeypatch, "sofia@empresa.mx")
     assert r.status_code == 303 and r.headers["location"] == "/"
     yo = c.get("/api/yo").json()

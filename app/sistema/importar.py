@@ -12,6 +12,7 @@ import csv
 import io
 import re
 import unicodedata
+import zipfile
 from collections import Counter
 from datetime import date, datetime, time
 from pathlib import Path
@@ -22,6 +23,7 @@ from .db import nombre_del_dia
 from .servicio import leer_fecha
 
 MAX_BYTES = 10 * 1024 * 1024
+MAX_DESCOMPRIMIDO = 150 * 1024 * 1024
 MAX_FILAS = 20000
 
 
@@ -106,6 +108,17 @@ def _filas_a_dicts(tabla: list[list]) -> tuple[list[dict], list[str]]:
                         "llamada «Mensaje» (o «Mensaje original», «Reporte», «Descripción»).")
 
 
+def _revisar_zip(datos: bytes):
+    """Un archivo de pocos KB puede inflarse a varios GB y tirar el servidor: se mira el tamaño real antes de abrirlo."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(datos)) as z:
+            partes = z.infolist()
+    except (zipfile.BadZipFile, ValueError, OSError):
+        raise ErrorImportar("No pude abrir el Excel. ¿Está dañado o protegido con contraseña?") from None
+    if len(partes) > 2000 or sum(p.file_size for p in partes) > MAX_DESCOMPRIMIDO:
+        raise ErrorImportar("Ese Excel es demasiado grande por dentro. Divídelo en partes más pequeñas.")
+
+
 def leer(nombre: str, datos: bytes, listas: dict | None = None) -> tuple[list[dict], dict]:
     if len(datos) > MAX_BYTES:
         raise ErrorImportar("El archivo pesa más de 10 MB.")
@@ -113,6 +126,7 @@ def leer(nombre: str, datos: bytes, listas: dict | None = None) -> tuple[list[di
     info = {"archivo": Path(nombre or "archivo").name}
     if ext in (".xlsx", ".xlsm") or datos[:2] == b"PK":
         from openpyxl import load_workbook
+        _revisar_zip(datos)
         try:
             wb = load_workbook(io.BytesIO(datos), read_only=True, data_only=True)
         except Exception:  # noqa: BLE001

@@ -325,13 +325,16 @@
   document.addEventListener("click", e => { const a = e.target.closest?.('a[href^="/api/"]'); if (!a) return; e.preventDefault(); descargar(new URL(a.href)).catch(x => alert(x.message)); }, true);
 
   // ---------- rutas ----------
-  const usuario = id => S.usuarios.find(u => u.id === +id) || falla("Esa persona no existe.", 404), temporal = () => "demo-ola-" + (100 + Math.floor(Math.random() * 900));
+  const usuario = id => S.usuarios.find(u => u.id === +id) || falla("Esa persona no existe.", 404), enlace = () => "/entrar?invitacion#invita=esto-es-una-demostracion";
+  const seguridad = () => { const s = Date.now() / 1000 | 0; return {dos_pasos: false, exige: false, respaldos: 0, con_clave: true, clave_en: txt(new Date(Date.now() - 40 * 86400000)), metodo: "clave",
+    sesiones: [{id: 1, dispositivo: "Este navegador", ip: "", creada: s, usada: s, metodo: "clave", actual: true}, ...(S.ses || [{id: 2, dispositivo: "Safari en iPhone", ip: "", creada: s - 9e4, usada: s - 7200, metodo: "clave", actual: false}])],
+    accesos: [{id: 1, fecha: ahora(), evento: "entro", dispositivo: "Este navegador", ip: "", nota: "", nuevo: 0}, {id: 2, fecha: txt(new Date(Date.now() - 9e7)), evento: "entro", dispositivo: "Safari en iPhone", ip: "", nota: "", nuevo: 1}]}; };
   const uno = () => { const e = EJ[Math.floor(Math.random() * EJ.length)]; return ingresar(e[2], e[0], e[1], "IA"); };
   const mia = id => id || S.hojas.find(h => h.origen === "personal" && h.dueno_id === 1).id;
   const ajustarHojas = b => { const hs = (b.hojas || []).filter(i => S.hojas.some(h => h.id === i)); if (!hs.length) falla("Elige al menos una hoja para el proyecto."); return hs; };
   const RUTAS = [
     ["GET", /^config$/, () => ({...C, yo: S.yo})], ["GET", /^version$/, () => ({version: "d" + S.rev, entrenando: false})], ["GET", /^tablero$/, tablero], ["GET", /^piloto$/, () => tablero().piloto],
-    ["GET", /^reportes$/, () => ({version: "d" + S.rev, opciones: opciones(), filas: [...S.filas].reverse().map(r => ({...r, asignado: dueno(r.asignado_id)})), ...delEquipo(), simulador: S.sim, entrenando: false})], ["GET", /^tablas$/, hojas], ["GET", /^proyectos$/, proys], ["GET", /^usuarios$/, () => S.usuarios],
+    ["GET", /^reportes$/, () => ({version: "d" + S.rev, opciones: opciones(), filas: [...S.filas].reverse().map(r => ({...r, asignado: dueno(r.asignado_id)})), ...delEquipo(), simulador: S.sim, entrenando: false})], ["GET", /^tablas$/, hojas], ["GET", /^proyectos$/, proys], ["GET", /^usuarios$/, () => S.usuarios.map((u, i) => ({acceso: "ok", dos_pasos: i % 3 === 1, ...u, origen: "local"}))],
     ["GET", /^reportes\/(\d+)\/historial$/, id => S.hist.filter(h => h.reporte_id === +id)],
     ["GET", /^reportes\/(\d+)$/, id => { const r = rep(id), c = S.compartidos.find(x => x.reporte_id === r.id && x.usuario_id === 1), raiz = r.parecido_a || r.id; if (c && !c.visto) { c.visto = ahora(); guardar(true); }
       return {compartido: compartido(id), parecidos: S.filas.filter(x => x.id !== r.id && (x.parecido_a || x.id) === raiz).map(x => ({id: x.id, mensaje: x.mensaje, estado: x.estado, fecha: x.fecha})), ...enriquecer(r), historial: S.hist.filter(h => h.reporte_id === r.id), ia: clasificar(r.mensaje).detalle, editable: true, hoja: hojaP(S.hojas.find(h => h.id === r.tabla_id))}; }],
@@ -354,9 +357,12 @@
     ["POST", /^importar$/, (_, b, q) => importar(q, b), 1], ["POST", /^simulador\/uno$/, uno, 1],
     ["POST", /^simulador$/, (_, b) => { S.sim = {activo: b.activo, intervalo: b.intervalo || S.sim.intervalo}; clearInterval(window._sim); if (b.activo) window._sim = setInterval(() => { uno(); guardar(true); }, S.sim.intervalo * 1000); return S.sim; }],
     ["POST", /^modelo\/reentrenar$/, () => falla("La IA solo aprende de tus correcciones en el sistema completo; esta demostración trae una versión pequeña, ya entrenada.")], ["DELETE", /^sesion$/, () => ({ok: true})],
-    ["PATCH", /^yo$/, (_, b) => { Object.assign(S.yo, b); Object.assign(S.usuarios[0], b); return S.yo; }, 1], ["POST", /^yo\/clave$/, () => falla("En la demostración no hay contraseñas.")],
-    ["POST", /^usuarios$/, (_, b) => { if (S.usuarios.some(u => u.usuario === b.usuario)) falla("Ya existe alguien con ese usuario."); const u = {...S.yo, ...b, id: ++S.idU, ultimo_acceso: null, recibe: undefined, atiende: [], turno: "", dias: "", ausente: ""}; S.usuarios.push(u); return {usuario: u, clave_temporal: temporal()}; }, 1],
-    ["POST", /^usuarios\/(\d+)\/clave$/, id => (usuario(id), {clave_temporal: temporal()})], ["PATCH", /^usuarios\/(\d+)$/, (id, b) => { const u = Object.assign(usuario(id), b); equilibrar(); return u; }, 1],
+    ["PATCH", /^yo$/, (_, b) => { Object.assign(S.yo, b); Object.assign(S.usuarios[0], b); return S.yo; }, 1], ["POST", /^(yo\/clave|respaldo)$/, () => falla("En la demostración no hay contraseñas.")],
+    ["GET", /^yo\/seguridad$/, seguridad], ["POST", /^yo\/reconocer$/, () => ({ok: true})], ["DELETE", /^yo\/sesiones$/, () => { S.ses = []; return {cerradas: 1}; }, 1], ["DELETE", /^yo\/sesiones\/(\d+)$/, () => { S.ses = []; return {cerradas: 1}; }, 1],
+    ["POST", /^yo\/dos-pasos/, () => falla("Los dos pasos se activan en el sistema completo: aquí no hay cuentas de verdad.")],
+    ["GET", /^accesos$/, () => S.usuarios.slice(0, 8).map((u, i) => ({id: i, fecha: txt(new Date(Date.now() - (i * 47 + 3) * 60000)), evento: i === 3 ? "fallo" : "entro", dispositivo: i % 3 ? "Chrome en Windows" : "Safari en iPhone", ip: "", nota: "", nuevo: 0, nombre: u.nombre}))],
+    ["POST", /^usuarios$/, (_, b) => { if (S.usuarios.some(u => u.usuario === b.usuario)) falla("Ya existe alguien con ese usuario."); const u = {...S.yo, ...b, id: ++S.idU, ultimo_acceso: null, recibe: undefined, atiende: [], turno: "", dias: "", ausente: ""}; S.usuarios.push(u); u.acceso = "invitado"; u.dos_pasos = false; return {usuario: u, enlace: enlace(), horas: 72}; }, 1],
+    ["POST", /^usuarios\/(\d+)\/enlace$/, id => { usuario(id).acceso = "invitado"; return {enlace: enlace(), horas: 72}; }, 1], ["DELETE", /^usuarios\/(\d+)\/dos-pasos$/, id => { usuario(id).dos_pasos = false; return {ok: true}; }, 1], ["DELETE", /^usuarios\/(\d+)\/sesiones$/, () => ({cerradas: 1})], ["PATCH", /^usuarios\/(\d+)$/, (id, b) => { const u = Object.assign(usuario(id), b); equilibrar(); return u; }, 1],
   ];
   const real = window.fetch.bind(window);
   window.fetch = async (url, opt = {}) => {
@@ -376,11 +382,11 @@
   addEventListener("DOMContentLoaded", () => {
     const st = document.createElement("style");
     st.textContent = `.demo{display:flex;gap:6px 14px;align-items:center;justify-content:center;flex-wrap:wrap;padding:7px 14px;font:14px/1.4 system-ui,sans-serif;background:#0c1a1f;color:#e2eef0;text-align:center}
-      .demo button{font:inherit;font-weight:600;color:#7ee6da;background:none;border:0;text-decoration:underline;cursor:pointer;min-height:28px}
+      .demo button{font:inherit;font-weight:600;color:#7ee6da;background:none;border:0;text-decoration:underline;cursor:pointer;min-height:28px}.demo i{font-style:normal}@media(max-width:700px){.demo{padding:3px 10px;font-size:13px;gap:0 12px}.demo i{display:none}}
       body:has(>#app){display:flex;flex-direction:column}body:has(>#app)>#app{flex:1;height:auto;min-height:0}@media(min-width:901px){.demo{position:sticky;top:0;z-index:40;height:42px;box-sizing:border-box;flex-wrap:nowrap}.app>.menu{top:42px;height:calc(100vh - 42px)}}@media print{.demo{display:none}}`;
     document.head.append(st);
     const b = document.createElement("div"); b.className = "demo";
-    b.innerHTML = `<span><b>Demostración</b> con datos inventados: ${S.prueba ? `dos semanas de trabajo simuladas, ${S.filas.length} reportes` : "puedes tocar todo; se guarda solo en tu navegador"}.</span>${S.prueba ? "" : '<button type="button" data-prueba>Ver con dos semanas de trabajo</button>'}<button type="button" data-nuevo>Empezar de nuevo</button>`;
+    b.innerHTML = `<span><b>Demostración</b> con datos inventados<i>: ${S.prueba ? `dos semanas de trabajo simuladas, ${S.filas.length} reportes` : "puedes tocar todo; se guarda solo en tu navegador"}.</i></span>${S.prueba ? "" : '<button type="button" data-prueba>Ver con dos semanas<i> de trabajo</i></button>'}<button type="button" data-nuevo>Empezar de nuevo</button>`;
     b.querySelector("[data-prueba]")?.addEventListener("click", ev => { ev.target.disabled = true; ev.target.textContent = "Cargando…"; cargarPrueba().catch(() => { ev.target.disabled = false; ev.target.textContent = "No se pudo cargar. Reintentar"; }); });
     b.querySelector("[data-nuevo]").onclick = () => { localStorage.removeItem(CLAVE); location.reload(); };
     document.body.prepend(b);

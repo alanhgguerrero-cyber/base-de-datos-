@@ -24,7 +24,7 @@ import httpx
 import openpyxl
 
 import mensajes as M
-from comun import SALIDA, TOKEN, Sistema, firmado
+from comun import SALIDA, TOKEN, Sistema, aceptar, firmado
 
 MIN = timedelta(minutes=1)
 FALLO_HUMANO = .07                       # quien revisa no nota 7 de cada 100 datos mal
@@ -523,7 +523,7 @@ class Operacion:
         self.uid["coord"] = self.c["coord"].get("/api/yo").json()["id"]
         for u in list(EQUIPO)[1:]:
             q = self.c["coord"].post("/api/usuarios", json={"nombre": u.capitalize(), "usuario": u, "rol": "equipo"}).json()
-            self.claves[u], self.uid[u] = q["clave_temporal"], q["usuario"]["id"]
+            self.claves[u], self.uid[u] = aceptar(self.s.cliente(), q["enlace"]), q["usuario"]["id"]
             self.c[u].post("/api/sesion", json={"usuario": u, "clave": self.claves[u]})
         self.quien = {v: k for k, v in self.uid.items()}
         if self.asigna:
@@ -590,7 +590,7 @@ class Operacion:
             "lat": {k: v for k, v in self.lat.items()}, "bitacora": self.bit, "perdidos": self.perdidos, "excel": self.excel_res,
             "arranques": self.s.arranques, "memoria_mb": self.s.memoria_mb(), "piloto_s": self.piloto_s, "piloto": c.get("/api/piloto").json(), "bitacora_piloto":
             json.loads((self.s.carpeta / "bitacora.json").read_text())["eventos"], "informes": informes,
-            "respaldos": sorted(p.name for p in (self.s.carpeta / "respaldos").glob("*.db")), "kpi": tab["kpi"], "filas": filas,
+            "respaldos": sorted(p.name for p in (self.s.carpeta / "respaldos").glob("*.db*")), "kpi": tab["kpi"], "filas": filas,
             "enriquecidas": {f["id"]: {k: f[k] for k in ("min_para_resolver", "min_para_iniciar", "vencido", "a_tiempo")} for f in tab["filas"]},
             "historial": hist, "tablas": self.s.sql("SELECT * FROM tablas"), "correcciones": self.s.sql("SELECT * FROM correcciones"),
             "libreta": list(self.rep.values()), "perdidos_total": len(self.perdidos), "fin": str(self.t), "inicio": str(self.d0),

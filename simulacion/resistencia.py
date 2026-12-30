@@ -20,7 +20,7 @@ from pathlib import Path
 import httpx
 
 import mensajes as M
-from comun import AQUI, SALIDA, TOKEN, Sistema, firmado, pct
+from comun import AQUI, SALIDA, TOKEN, Sistema, aceptar, firmado, pct
 
 
 def base():
@@ -198,7 +198,7 @@ def simultaneos():
     c = entrar(s)
     us = []
     for u in ("uno", "dos"):
-        k = c.post("/api/usuarios", json={"nombre": u, "usuario": "sim" + u, "rol": "equipo"}).json()["clave_temporal"]
+        k = aceptar(s.cliente(), c.post("/api/usuarios", json={"nombre": u, "usuario": "sim" + u, "rol": "equipo"}).json()["enlace"])
         us.append(entrar(s, {"usuario": "sim" + u, "clave": k}))
     avisados = dobles = 0
     for i in range(15):
@@ -346,7 +346,7 @@ def mezcla():
     for i in range(7):
         n = f"mez{i}"
         u = adm.post("/api/usuarios", json={"nombre": n, "usuario": n, "rol": "equipo"}).json()
-        cs.append((u["usuario"]["id"], entrar(s, {"usuario": n, "clave": u["clave_temporal"]})))
+        cs.append((u["usuario"]["id"], entrar(s, {"usuario": n, "clave": aceptar(s.cliente(), u["enlace"])})))
         cs[-1][1].headers["Connection"] = "close"
     ids = [f["id"] for f in s.sql("SELECT id FROM reportes")]
     out = {}

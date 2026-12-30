@@ -2,11 +2,11 @@
 
 Cada minuto revisa y, cuando toca:
   1. Asignación        da responsable a lo que no tiene y mueve lo de quien no vino o no lo ha empezado.
-  2. Respaldos         una copia de la base cada hora (las últimas 24) y una diaria (los últimos 14 días).
+  2. Respaldos         una copia comprimida y comprobada cada hora (las últimas 24) y una diaria (los últimos 14 días).
   3. Informe diario    a las 20:00 genera el Excel del día; pasada la medianoche lo rehace ya completo (se guardan 60).
   4. Aprendizaje       de madrugada, si el equipo acumuló 15 correcciones nuevas, reentrena la red neuronal; SOLO
                        cambia a la red nueva si no empeora en ningún dato del examen. Si no, conserva la anterior.
-  5. Vigilancia        cuenta los reportes que pasaron su tiempo objetivo.
+  5. Vigilancia        cuenta los reportes que pasaron su tiempo objetivo y avisa si queda poco disco.
 
 Todo lo que hace queda en una bitácora visible en la pantalla.
 """
@@ -16,7 +16,7 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import analitica, excel, modelo, sintetico
+from . import analitica, excel, modelo, respaldo, sintetico
 from .db import RUTA_DB
 
 CARPETA = Path(RUTA_DB).parent          # en la nube: el disco persistente
@@ -76,28 +76,23 @@ class Piloto:
         hoy = datetime.now().strftime("%Y-%m-%d")
         if not forzar and self.estado.get("ultimo_respaldo") == hoy:
             return None
-        destino = RESPALDOS / f"reportes_{hoy}.db"
-        self._copiar(destino)
-        for viejo in sorted(RESPALDOS.glob("reportes_*.db"))[:-CONSERVAR_RESPALDOS]:
+        destino = RESPALDOS / f"reportes_{hoy}.db.gz"
+        n = respaldo.copiar(self.svc.db, destino)
+        conservar = CONSERVAR_RESPALDOS // 2 if respaldo.espacio(CARPETA)["poco"] else CONSERVAR_RESPALDOS
+        for viejo in sorted(RESPALDOS.glob("reportes_*.db*"))[:-conservar]:
             viejo.unlink()
         self.estado["ultimo_respaldo"] = hoy
-        self.anotar("respaldo", f"Respaldo de la base de datos guardado ({destino.name}).")
+        self.anotar("respaldo", f"Respaldo del día guardado y comprobado: {n} reportes ({destino.name}).")
         return destino
-
-    def _copiar(self, destino: Path):
-        RESPALDOS.mkdir(parents=True, exist_ok=True)
-        tmp = destino.with_suffix(".tmp")
-        tmp.unlink(missing_ok=True)
-        self.svc.db.respaldar(tmp)
-        tmp.replace(destino)                       # nunca queda una copia a medias
 
     def respaldo_hora(self) -> Path | None:
         """Una copia por hora, solo si algo cambió: lo más que se puede perder es una hora."""
         marca = datetime.now().strftime("%Y-%m-%d %H")
         if self.estado.get("ultima_hora") == marca or self.estado.get("rev_hora") == self.svc.db.version():
             return None
-        destino = RESPALDOS / f"hora_{marca[-2:]}.db"
-        self._copiar(destino)
+        destino = RESPALDOS / f"hora_{marca[-2:]}.db.gz"
+        respaldo.copiar(self.svc.db, destino)
+        destino.with_suffix("").unlink(missing_ok=True)          # la de la versión anterior, sin comprimir
         self.estado.update(ultima_hora=marca, rev_hora=self.svc.db.version())
         self._guardar()
         return destino
@@ -188,8 +183,14 @@ class Piloto:
         elif n != previo:
             self._guardar()
 
+    def revisar_disco(self):
+        e = respaldo.espacio(CARPETA)
+        if e["poco"] and self.estado.get("poco_disco") != (hoy := datetime.now().strftime("%Y-%m-%d")):
+            self.estado["poco_disco"] = hoy
+            self.anotar("aviso", f"Queda poco espacio en el disco del servidor ({e['libre_mb']} MB). Conviene ampliarlo.")
+
     def ciclo(self):
-        for tarea in (self.repartir, self.respaldo, self.respaldo_hora, self.informe_diario, self.aprendizaje, self.revisar_vencidos):
+        for tarea in (self.repartir, self.respaldo, self.respaldo_hora, self.informe_diario, self.aprendizaje, self.revisar_vencidos, self.revisar_disco):
             if time.time() < self._pausas.get(tarea.__name__, 0):
                 continue
             try:
@@ -219,6 +220,7 @@ class Piloto:
             prox += timedelta(days=1)
         return {
             "activo": self.activo,
+            "disco": respaldo.espacio(CARPETA),
             "ultimo_respaldo": self.estado.get("ultimo_respaldo"),
             "ultimo_informe": self.estado.get("ultimo_informe"),
             "proximo_informe": prox.strftime("%Y-%m-%d %H:%M"),

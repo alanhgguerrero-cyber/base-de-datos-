@@ -29,7 +29,9 @@ El sistema está construido, probado y corregido: los 21 problemas medibles que 
 - **Llenado rápido:** en tipo, área, persona y demás casillas se escriben las primeras letras y **Tab** completa la palabra y pasa a la siguiente.
 - **Listas propias:** el equipo agrega tipos, áreas y personas desde la pantalla, sin tocar el código, y la IA los reconoce en los mensajes.
 - **Rapidez:** con 5,000 reportes, la lista abre en medio segundo (antes, casi cuatro).
-- **Cuentas:** cada persona tiene sus propias hojas; todos las ven y solo su dueño las edita.
+- **Cuentas seguras:** enlace de un solo uso para elegir contraseña, verificación en dos pasos, sesiones que se cierran a distancia, aviso si alguien entra desde un equipo nuevo y registro de actividad.
+- **Sin conexión:** el reporte se guarda en el equipo y se envía solo al volver, sin duplicarse.
+- **Hojas por cuenta:** cada persona tiene sus propias hojas; todos las ven y solo su dueño las edita.
 - **Proyectos:** juntan varias hojas en una sola tabla.
 - **Archivos:** descargas en Excel, PDF, Word, CSV y JSON con la fecha en el nombre. Un Excel descargado se puede arrastrar para continuar.
 - **Trabajo automático:** respaldo cada hora si algo cambió, informe a las 20:00 y una tabla nueva cada día.
@@ -37,7 +39,8 @@ El sistema está construido, probado y corregido: los 21 problemas medibles que 
 
 ## Qué se ha comprobado
 
-- **141 pruebas automáticas** aprobadas.
+- **201 pruebas automáticas** aprobadas; 59 imitan ataques. Al reabrir cinco huecos a propósito, las pruebas los detectaron todos.
+- **Recorrido en navegador:** invitación, dos pasos, códigos de respaldo, sesiones y reporte sin conexión, en computadora y en tamaño de iPhone.
 - **Dos semanas simuladas** (420 mensajes, once personas), repetidas tres veces con el equipo completo, con una falta diaria y con dos:
 
 | Urgencias resueltas en una hora | Versión anterior | Versión de ahora |
@@ -72,7 +75,8 @@ Los tiempos dependen de cómo se imaginó al equipo: sirven para comparar versio
 4. **Juntar unos 100 mensajes reales,** con los nombres cambiados. Es lo que más mejoraría la IA: hasta ahora todo lo que ha visto son frases inventadas.
 5. **Conectar Gmail y WhatsApp.** El sistema ya puede recibir sus mensajes; falta enlazar las cuentas. WhatsApp necesita la clave secreta de la app de Meta (`WHATSAPP_APP_SECRET`).
 6. **Decidir quién cubre noches y domingos:** son las urgencias más lentas.
-7. **Decidir si el repositorio sigue público** o vuelve a ser privado, con la demostración en uno aparte.
+7. **Pedir a TI una revisión de seguridad** antes de usarlo con datos delicados. La imagen de Docker y el inicio institucional no se han probado en el servidor definitivo.
+8. **Decidir si el repositorio sigue público** o vuelve a ser privado, con la demostración en uno aparte.
 
 **Para después:** entrar con la cuenta institucional (programado, sin probar con una cuenta real) y registrar llamadas telefónicas (sin empezar).
 

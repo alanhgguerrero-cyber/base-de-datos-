@@ -332,8 +332,21 @@
   const uno = () => { const e = EJ[Math.floor(Math.random() * EJ.length)]; return ingresar(e[2], e[0], e[1], "IA"); };
   const mia = id => id || S.hojas.find(h => h.origen === "personal" && h.dueno_id === 1).id;
   const ajustarHojas = b => { const hs = (b.hojas || []).filter(i => S.hojas.some(h => h.id === i)); if (!hs.length) falla("Elige al menos una hoja para el proyecto."); return hs; };
+  // ---------- chat: las respuestas son inventadas y solo existen en este navegador ----------
+  let revC = 1;
+  const chat = () => { if (!S.chat) { const h = m => txt(new Date(Date.now() - m * 60000)), otras = S.usuarios.filter(u => u.id !== 1), [a, b] = otras; S.chatLeido = {}; S.idC = 3;
+      S.chat = [{id: 1, fecha: h(95), de: a.id, para: 0, texto: "Buenos días. Hoy estoy en el edificio A."}, {id: 2, fecha: h(60), de: b.id, para: 0, texto: "Va. Yo cubro la entrada hasta las 3."}, {id: 3, fecha: h(12), de: a.id, para: 1, texto: `¿Me ayudas con el reporte #${S.filas.at(-1)?.id || 1}?`}]; } return S.chat; };
+  const con = m => m.para === 0 ? 0 : m.de === 1 ? m.para : m.de, nomC = i => S.usuarios.find(u => u.id === i)?.nombre || "";
+  const nuevoC = (de, para, texto) => { chat().push({id: ++S.idC, fecha: ahora(), de, para, texto}); revC++; try { localStorage.setItem(CLAVE, JSON.stringify(S)); } catch {} };
+  const mensajes = c => ({mas: false, mensajes: chat().filter(m => con(m) === +c).map(m => ({id: m.id, fecha: m.fecha, de: m.de, nombre: nomC(m.de), mio: m.de === 1, texto: m.borrado ? "" : m.texto, borrado: !!m.borrado}))});
+  const resumenC = () => { const f = (c, nombre) => { const ms = chat().filter(m => con(m) === c), u = ms.at(-1); return {con: c, nombre, activo: true, sin_leer: ms.filter(m => m.de !== 1 && !m.borrado && m.id > (S.chatLeido[c] || 0)).length, ultimo: u ? {id: u.id, fecha: u.fecha, mio: u.de === 1, texto: u.borrado ? "" : u.texto, borrado: !!u.borrado, de: nomC(u.de)} : null}; };
+    const g = S.usuarios.filter(u => u.id !== 1 && u.activo !== false).map(u => f(u.id, u.nombre)).sort((a, b) => (b.ultimo?.id || 0) - (a.ultimo?.id || 0) || a.nombre.localeCompare(b.nombre)), cs = [f(0, "Todo el equipo"), ...g]; return {version: "c" + revC, sin_leer: cs.reduce((n, c) => n + c.sin_leer, 0), conversaciones: cs, dias: 90}; };
+  const enviarC = (c, b) => { nuevoC(1, +c, b.texto.trim()); if (+c) setTimeout(() => nuevoC(+c, 1, "Enterado, gracias. (Respuesta de ejemplo)"), 2500); return mensajes(c); };
   const RUTAS = [
-    ["GET", /^config$/, () => ({...C, yo: S.yo})], ["GET", /^version$/, () => ({version: "d" + S.rev, entrenando: false})], ["GET", /^tablero$/, tablero], ["GET", /^piloto$/, () => tablero().piloto],
+    ["GET", /^chat$/, resumenC], ["GET", /^chat\/(\d+)$/, mensajes], ["POST", /^chat\/(\d+)$/, enviarC],
+    ["POST", /^chat\/(\d+)\/leido$/, (c, b) => { S.chatLeido[c] = b.hasta; revC++; try { localStorage.setItem(CLAVE, JSON.stringify(S)); } catch {} return {ok: true}; }],
+    ["DELETE", /^chat\/mensaje\/(\d+)$/, id => { const m = chat().find(x => x.id === +id && x.de === 1) || falla("Solo puedes borrar tus propios mensajes."); m.borrado = true; m.texto = ""; revC++; return {ok: true}; }],
+    ["GET", /^config$/, () => ({...C, yo: S.yo})], ["GET", /^version$/, () => ({version: "d" + S.rev, entrenando: false, chat: "c" + revC})], ["GET", /^tablero$/, tablero], ["GET", /^piloto$/, () => tablero().piloto],
     ["GET", /^reportes$/, () => ({version: "d" + S.rev, opciones: opciones(), filas: [...S.filas].reverse().map(r => ({...r, asignado: dueno(r.asignado_id)})), ...delEquipo(), simulador: S.sim, entrenando: false})], ["GET", /^tablas$/, hojas], ["GET", /^proyectos$/, proys], ["GET", /^usuarios$/, () => S.usuarios.map((u, i) => ({acceso: "ok", dos_pasos: i % 3 === 1, ...u, origen: "local"}))],
     ["GET", /^reportes\/(\d+)\/historial$/, id => S.hist.filter(h => h.reporte_id === +id)],
     ["GET", /^reportes\/(\d+)$/, id => { const r = rep(id), c = S.compartidos.find(x => x.reporte_id === r.id && x.usuario_id === 1), raiz = r.parecido_a || r.id; if (c && !c.visto) { c.visto = ahora(); guardar(true); }

@@ -7,6 +7,7 @@
 <script src="/static/tema.js"></script>
 <link rel="stylesheet" href="/static/estilo.css">
 <link rel="stylesheet" href="/static/autollenar.css">
+<link rel="stylesheet" href="/static/chat.css">
 </head>
 <body>
 <div id="app">
@@ -22,6 +23,7 @@
     <button class="bt" id="bDeshacer" title="Deshacer el último cambio (Ctrl+Z)"><svg><use href="#i-deshacer"/></svg><span>Deshacer</span></button>
     <button class="bt solo" id="bRehacer" title="Rehacer (Ctrl+Y)" aria-label="Rehacer"><svg><use href="#i-rehacer"/></svg></button>
     <button class="bt" id="bDescargar"><svg><use href="#i-bajar"/></svg><span>Descargar</span></button>
+    <button class="bt" data-chat title="Mensajes del equipo" aria-label="Mensajes del equipo"><svg><use href="#i-chat"/></svg><span>Mensajes</span></button>
     <button class="bt" id="bMas" aria-haspopup="menu"><svg><use href="#i-puntos"/></svg><span>Más</span></button>
     <button class="bt" id="bAyudaTop" title="Cómo se usa y atajos (F1)"><svg><use href="#i-ayuda"/></svg><span>Ayuda</span></button>
   </div>
@@ -188,7 +190,8 @@
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
-    <symbol id="i-atras" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4.5 5.500h15a1 1 0 011 1v9.500a1 1 0 01-1 1H11l-4.500 3.500V17h-2a1 1 0 01-1-1V6.500a1 1 0 011-1z"/></symbol>
+  <symbol id="i-atras" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
     <symbol id="i-letra" viewBox="0 0 24 24"><path d="M4 18l5-12 5 12M5.8 14h6.4M15 18l3-7 3 7M16.2 15.5h3.6"/></symbol>
     <symbol id="i-compartir" viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.6"/><circle cx="17.5" cy="6" r="2.6"/><circle cx="17.5" cy="18" r="2.6"/><path d="M8.3 10.8l6.9-3.6M8.3 13.2l6.9 3.6"/></symbol>
     <symbol id="i-abrirmenu" viewBox="0 0 24 24"><path d="M6 9.5l6 6 6-6"/></symbol>
@@ -230,6 +233,7 @@
 </svg>
 <script src="/static/importar.js"></script>
 <script src="/static/autollenar.js"></script>
+<script src="/static/chat.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

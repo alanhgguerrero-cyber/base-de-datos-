@@ -131,7 +131,7 @@ async function cargar() {
 }
 async function sondeo() {
   try {
-    const v = await api("/api/version");
+    const v = await api("/api/version"); Chat.version(v.chat);
     if (v.version !== VERSION && !editando && !enFicha()) await cargar();
     entrenandoUI(v.entrenando);
   } catch {}
@@ -1394,6 +1394,7 @@ async function dibujarModelo() {
   $("app").classList.toggle("con-ficha", FICHA && !EXCEL && !angosta.matches); $("bFicha").setAttribute("aria-pressed", FICHA && !EXCEL);
   await cargar();
   R.focus();
+  Chat.iniciar({avisar: (nombre, abrir) => toast(`${nombre} te mandó un mensaje.`, false, {texto: "Leer", hacer: abrir})});
   sondeo();
 })().catch(e => toast("No se pudo conectar con el servidor: " + e.message, true));
 }

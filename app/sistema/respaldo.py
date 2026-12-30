@@ -57,7 +57,7 @@ def copiar(db, destino: Path) -> int:
 
 
 def copia_para_descargar(db) -> bytes:
-    """Lo mismo, sin nada que sirva para entrar: ni contraseñas, ni llaves de dos pasos, ni sesiones, ni enlaces."""
+    """Lo mismo, sin nada que sirva para entrar (contraseñas, llaves de dos pasos, sesiones, enlaces) y sin el chat, que es de quienes hablan."""
     with tempfile.TemporaryDirectory() as c:
         tmp = Path(c) / "copia.db"
         db.respaldar(tmp)
@@ -66,6 +66,9 @@ def copia_para_descargar(db) -> bytes:
         cx.execute("UPDATE usuarios SET clave='', llave2='', respaldo2=''")
         cx.execute("DELETE FROM sesiones")
         cx.execute("DELETE FROM invitaciones")
+        for t in ("chat", "chat_leido"):
+            if cx.execute("SELECT 1 FROM sqlite_master WHERE name=?", (t,)).fetchone():
+                cx.execute(f"DELETE FROM {t}")
         cx.commit()
         cx.execute("VACUUM")
         cx.close()

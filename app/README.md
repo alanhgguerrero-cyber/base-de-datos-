@@ -41,7 +41,7 @@ python -m uvicorn main:app --port 8000
 En Mac, usa `python3` y `pip3`.
 
 - La primera vez, la hoja se llena con 30 reportes sintéticos. Con `SEMBRAR=0` arranca vacía.
-- Pruebas: `pip install -r requirements-dev.txt` y luego `python -m pytest -q` (201 pruebas).
+- Pruebas: `pip install -r requirements-dev.txt` y luego `python -m pytest -q` (212 pruebas).
 
 ## Cuentas y permisos
 
@@ -100,6 +100,15 @@ Cada reporte se asigna solo a una cuenta al llegar. El sistema elige a quien ati
 ### Compartir un reporte
 
 En el detalle, *Compartir* lo envía a otras cuentas, con una nota y con permiso de verlo o de cambiarlo. También prepara el texto para mandarlo por WhatsApp o correo.
+
+### Chat del equipo
+El botón **Mensajes** (en el menú, arriba en el celular y en la lista completa) abre un panel con la conversación de **Todo el equipo** y una con cada persona.
+
+- **Solo sirve para hablar.** No asigna, no comparte, no cambia reportes y no da permisos. Si alguien pide algo por ahí, se hace en su pantalla de siempre y con los permisos que ya tiene cada quien.
+- Escribir `#31` pone un enlace a ese reporte. Las direcciones de internet se quedan como texto, para que nadie mande un enlace engañoso.
+- Una conversación entre dos personas solo la ven ellas; ni los administradores pueden abrirla desde el sistema, y el chat no va en la copia que se descarga. Los mensajes no están cifrados dentro de la base: quien administra el servidor y tiene el archivo completo o sus respaldos sí podría leerlos. Por eso ahí no van contraseñas.
+- Son solo texto, de hasta 1,000 letras y 20 por minuto. Cada quien puede borrar los suyos, y todos se borran a los 90 días (`CHAT_DIAS`). Un mensaje borrado puede seguir en los respaldos hechos antes.
+- Los mensajes directos avisan con un letrero; los de todo el equipo solo suman al contador, para no interrumpir.
 
 ### Cuenta institucional (Microsoft 365 o Google Workspace)
 
@@ -184,6 +193,7 @@ En la pantalla sencilla: **Descargar Excel**, eliges el periodo (hoy, ayer, 7 d�
 | Exportación | `sistema/exportar.py` | CSV (Excel lo abre con acentos correctos), Excel (con formato y una hoja Resumen con fórmulas vivas), Word, PDF y JSON. |
 | Servidor | `main.py` | FastAPI: rutas, permisos y protección de cada petición. |
 | Cuentas | `sistema/cuentas.py` | Usuarios, invitaciones, sesiones, dos pasos, actividad e inicio institucional (OpenID Connect). |
+| Chat | `sistema/chat.py` y `static/chat.js` | Mensajes del equipo; solo escribe en sus propias tablas. |
 | Seguridad | `sistema/seguridad.py` | Contraseñas, códigos de dos pasos, límites de intentos. |
 | Respaldos | `sistema/respaldo.py` | Copias comprobadas, copia para descargar y restauración. |
 | Aplicación | `static/index.html`, `ui.js`, `app.css` | Menú, inicio, formulario, reportes, detalle, descargas, equipo y cuenta. |
@@ -391,6 +401,7 @@ python -m sistema.respaldo restaurar ARCHIVO      # guarda antes lo que hay ahor
 |---|---|
 | `APP_CODIGO_INICIAL` | Código para crear la cuenta de administrador. Si no se define, se genera uno y se muestra en la ventana o en los registros. |
 | `APP_SECRETO` | Clave que protege las llaves de los dos pasos. Si no se define, se crea `datos/secreto.key`. |
+| `CHAT_DIAS` | Días que se guardan los mensajes del chat. Por defecto, 90. |
 | `EXIGIR_DOS_PASOS` | `admin` (así viene en Render) o `todos`. Vacío: cada quien decide. |
 | `IP_CABECERA` | Solo si hay otro intermediario delante: encabezado con la dirección real de quien entra. |
 | `APP_URL`, `MS_CLIENT_ID`, `MS_CLIENT_SECRET`, `MS_TENANT`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_DOMINIO`, `DOMINIOS_PERMITIDOS`, `ALTA_AUTOMATICA` | Cuenta institucional (ver arriba). |

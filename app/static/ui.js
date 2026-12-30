@@ -165,9 +165,9 @@ function sonar() {
     setTimeout(() => a.close(), 900);
   } catch {}
 }
-function notificar(tit, txt, id) {
+function notificar(tit, txt, id, abrir) {
   if (!("Notification" in window) || Notification.permission !== "granted" || document.hasFocus()) return;
-  try { const n = new Notification(tit, {body: String(txt).slice(0, 140), tag: "rep" + id}); n.onclick = () => { focus(); location.hash = "#reporte/" + id; n.close(); }; } catch {}
+  try { const n = new Notification(tit, {body: String(txt).slice(0, 140), tag: abrir ? tit : "rep" + id}); n.onclick = () => { focus(); abrir ? abrir() : location.hash = "#reporte/" + id; n.close(); }; } catch {}
 }
 const PRI = {Alta: 0, Media: 1, Baja: 2};
 const orden = (a, b) => (b.vencido - a.vencido) || (PRI[a.prioridad] - PRI[b.prioridad]) || (local(a.fecha) - local(b.fecha));
@@ -248,12 +248,13 @@ function pintarMenu() {
   const r = ruta(), actual = r.v === "reporte" ? "reportes" : r.v;
   $("nav").innerHTML = NAV.filter(n => !n.admin || YO.rol === "admin").map(n => n.sep ? `<div class="sep"></div>` :
     `<a href="#${n.id}" ${n.id === actual ? 'aria-current="page"' : ""}>${ico(n.i)}${n.t}${n.n && n.n() ? `<span class="cuenta-n${n.alerta ? " al" : ""}"${n.alerta ? ' title="Sin responsable"' : ""}>${n.n()}</span>` : ""}</a>`).join("")
-    + `<button type="button" data-salir>${ico("i-salir")}Cerrar sesión</button>`;
+    + `<button type="button" data-chat>${ico("i-chat")}Mensajes</button><button type="button" data-salir>${ico("i-salir")}Cerrar sesión</button>`;
   $("navAbajo").innerHTML = [["inicio", "Inicio", "i-inicio"], ["reportes", "Reportes", "i-reportes"]].map(([id, t, i]) =>
     `<a href="#${id}" ${id === actual ? 'aria-current="page"' : ""}>${ico(i)}${t}</a>`).join("")
     + `<a href="#nuevo" class="fab" aria-label="Nuevo reporte" ${actual === "nuevo" ? 'aria-current="page"' : ""}><span class="c">${ico("i-nuevo")}</span></a>`
     + `<a href="#asignacion" ${actual === "asignacion" ? 'aria-current="page"' : ""}>${ico("i-asignar")}Asignación</a>`
     + `<button type="button" id="bMas" ${["equipo", "cuenta", "descargar"].includes(actual) ? 'aria-current="page"' : ""}>${ico("i-mas")}Más</button>`;
+  Chat.marcar();
   $("tituloMovil").textContent = TITULOS[r.v];
   const mios = D ? D.filas.filter(f => abierto(f) && esMio(f)).length : 0;
   document.title = (mios ? `(${mios}) ` : "") + TITULOS[r.v] + " · Reportes";
@@ -1090,11 +1091,12 @@ async function pintarSeguridad(abrir) {
     YO = CFG.yo; CFG.buckets.forEach(b => BK[b.id] = b.nombre);
     if (YO.tema && YO.tema !== Tema.get()) Tema.set(YO.tema);
     pintarYo(); avisarNuevos(); mostrar(); pintarLinea(); mandarCola();
+    Chat.iniciar({avisar: (nombre, abrir) => { aviso(`${nombre} te mandó un mensaje.`, {boton: "Leer", deshacer: abrir}); notificar(`Mensaje de ${nombre}`, "Ábrelo en el sistema.", null, abrir); }});
     $("ondasTexto").textContent = `Hola, ${primerNombre(YO.nombre)}`;
     Importar.iniciar({alTerminar: res => { location.href = "/hoja?tabla=" + res.tabla_id; }});
   } catch (e) { aviso("No se pudo cargar: " + e.message, {err: true}); }
   await Ondas.ocultar(1700);
-  setInterval(async () => { try { const v = await api("/api/version"); if (v.version !== VERSION) await refrescar(); } catch {} }, 3000);
+  setInterval(async () => { try { const v = await api("/api/version"); Chat.version(v.chat); if (v.version !== VERSION) await refrescar(); } catch {} }, 3000);
   setInterval(() => { if (!document.querySelector("dialog[open]") && ["inicio", "reportes", "asignacion"].includes(ruta().v) && !$("menuG")) refrescar().catch(() => {}); }, 60000);
 })();
 }

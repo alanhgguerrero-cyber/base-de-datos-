@@ -36,10 +36,11 @@ El sistema está construido, probado y corregido: los 21 problemas medibles que 
 - **Archivos:** descargas en Excel, PDF, Word, CSV y JSON con la fecha en el nombre. Un Excel descargado se puede arrastrar para continuar.
 - **Trabajo automático:** respaldo cada hora si algo cambió, informe a las 20:00 y una tabla nueva cada día.
 - **Apariencia:** temas claro y oscuro, animaciones y versión para celular.
+- **Chat del equipo:** un panel de mensajes de texto, para todos o de persona a persona. Solo sirve para hablar: no cambia reportes ni permisos.
 
 ## Qué se ha comprobado
 
-- **201 pruebas automáticas** aprobadas; 59 imitan ataques. Al reabrir cinco huecos a propósito, las pruebas los detectaron todos.
+- **212 pruebas automáticas** aprobadas; 59 imitan ataques. Al reabrir cinco huecos a propósito, las pruebas los detectaron todos.
 - **Recorrido en navegador:** invitación, dos pasos, códigos de respaldo, sesiones y reporte sin conexión, en computadora y en tamaño de iPhone.
 - **Dos semanas simuladas** (420 mensajes, once personas), repetidas tres veces con el equipo completo, con una falta diaria y con dos:
 

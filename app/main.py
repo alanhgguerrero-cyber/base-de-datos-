@@ -43,6 +43,7 @@ from starlette.concurrency import run_in_threadpool
 
 from sistema import analitica, automata, catalogos, cuentas as cu, importar, seguridad as sg
 from sistema.asignacion import REVISAR, ErrorEquipo
+from sistema.chat import Chat, ErrorChat
 from sistema.db import DIAS, limpiar
 from sistema.exportar import EXPORTADORES, FORMATOS
 from sistema.piloto import INFORMES, Piloto
@@ -55,6 +56,7 @@ app = FastAPI(title="Reportes IA", docs_url=None, redoc_url=None, openapi_url=No
 app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=5)   # la lista completa viaja varias veces más ligera
 svc = Servicio()
 cuentas = cu.Cuentas(svc.db)
+chat = Chat(svc.db)
 
 TOKEN_ENTRADA = os.getenv("APP_TOKEN_ENTRADA")
 TOKEN_WA = os.getenv("WHATSAPP_VERIFY_TOKEN")
@@ -202,6 +204,11 @@ async def _e5(_, e):
 @app.exception_handler(OverflowError)
 async def _e6(_, e):                                  # un número de reporte absurdo: no existe
     return JSONResponse({"error": "Ese número no existe."}, 404)
+
+
+@app.exception_handler(ErrorChat)
+async def _e7(_, e):
+    return JSONResponse({"error": str(e)}, 400)
 
 
 @app.exception_handler(cu.ErrorCuenta)
@@ -698,8 +705,45 @@ def quitar_opcion(oid: int, request: Request):
 
 
 @app.get("/api/version")
-def version():
-    return {"version": svc.db.version(), "entrenando": svc.entrenando}
+def version(request: Request):
+    return {"version": svc.db.version(), "entrenando": svc.entrenando, "chat": chat.version(yo(request)["id"])}
+
+
+# ---------- chat del equipo: solo mensajes; no cambia reportes, roles ni permisos ----------
+class MensajeChat(BaseModel):
+    texto: str
+    num: str = ""
+
+
+class LeidoChat(BaseModel):
+    hasta: int
+
+
+@app.get("/api/chat")
+def chat_resumen(request: Request):
+    return chat.resumen(yo(request))
+
+
+@app.get("/api/chat/{con}")
+def chat_mensajes(con: int, request: Request, antes: int | None = None):
+    return chat.mensajes(yo(request)["id"], con, antes)
+
+
+@app.post("/api/chat/{con}")
+def chat_enviar(con: int, m: MensajeChat, request: Request):
+    return chat.enviar(yo(request)["id"], con, m.texto, m.num)
+
+
+@app.post("/api/chat/{con}/leido")
+def chat_leido(con: int, d: LeidoChat, request: Request):
+    chat.leido(yo(request)["id"], con, d.hasta)
+    return {"ok": True}
+
+
+@app.delete("/api/chat/mensaje/{mid}")
+def chat_borrar(mid: int, request: Request):
+    chat.borrar(yo(request)["id"], mid)
+    return {"ok": True}
 
 
 @app.post("/api/mensajes")

@@ -29,6 +29,7 @@ def sistema_nuevo(monkeypatch, tmp_path):
     c = cu.Cuentas(db)
     c.codigo_inicial = "123456"
     monkeypatch.setattr(main, "cuentas", c)
+    monkeypatch.setattr(main, "chat", main.Chat(db))
     monkeypatch.setattr(main, "svc", Servicio(db, main.svc.ia))    # reportes y cuentas en la misma base, como en la vida real
     return c
 

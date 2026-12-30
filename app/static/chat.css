@@ -1,0 +1,51 @@
+/* Chat del equipo. Prefijo «ch-» para no chocar con los estilos de cada página. */
+.ch-caja[hidden],.ch-n[hidden],.ch-error[hidden]{display:none!important}
+.ch-caja{position:fixed;right:20px;bottom:20px;z-index:55;width:360px;height:min(540px,calc(100vh - 90px));display:flex;flex-direction:column;background:var(--sup);color:var(--tinta);border:1px solid var(--linea2);border-radius:20px;box-shadow:0 18px 50px rgba(4,15,18,.28);overflow:hidden;font-size:15.5px;line-height:1.4;animation:ch-entra .18s ease-out}
+@keyframes ch-entra{from{opacity:0;transform:translateY(12px)}}
+.ch-caja *{box-sizing:border-box}
+.ch-caja p,.ch-caja h2{margin:0}
+.ch-caja svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ch-caja header{display:flex;align-items:center;gap:10px;padding:10px 10px 10px 18px;border-bottom:1px solid var(--linea);flex:none}
+.ch-caja header:has([data-atras]){padding-left:8px}
+.ch-caja h2{flex:1;min-width:0;font-size:17px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ch-b{width:42px;height:42px;display:grid;place-items:center;border:0;border-radius:12px;background:none;color:var(--mut);cursor:pointer;flex:none}
+.ch-b:hover,.ch-fila:hover{background:color-mix(in srgb,var(--mut) 12%,transparent)}
+.ch-cara{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--c);color:#fff;font-weight:750;font-size:14px;flex:none}
+.ch-caja header .ch-cara{width:34px;height:34px;font-size:12.5px}
+.ch-todos{background:var(--pri-s);color:var(--pri-t)}
+.ch-lista{flex:1;overflow:auto;padding:6px}
+.ch-fila{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:8px 12px;border:0;border-radius:14px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.ch-t{flex:1;min-width:0;display:grid}.ch-t b{font-weight:650}
+.ch-t b,.ch-t small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ch-caja small{color:var(--mut);font-size:13.5px}
+.ch-nuevo .ch-t small{color:var(--tinta);font-weight:600}
+.ch-d{display:grid;justify-items:end;gap:3px;flex:none}
+.ch-d em,.ch-n{font-style:normal;font-weight:750;font-size:12.5px;line-height:20px;min-width:20px;padding:0 6px;border-radius:99px;background:var(--rojo);color:var(--sup);text-align:center}
+.ch-pie{padding:10px 18px 14px;font-size:13.5px;color:var(--mut);border-top:1px solid var(--linea);flex:none}
+.ch-msjs{flex:1;overflow:auto;padding:12px 14px;display:flex;flex-direction:column;gap:6px;overscroll-behavior:contain}
+.ch-msjs::before{content:"";margin-top:auto}
+.ch-m{align-self:flex-start;max-width:84%;padding:8px 12px 5px;border-radius:16px 16px 16px 5px;background:color-mix(in srgb,var(--mut) 13%,var(--sup))}
+.ch-m p{white-space:pre-wrap;overflow-wrap:anywhere}.ch-m b{font-size:13.5px;color:var(--pri-t)}
+.ch-m a{color:var(--pri-t);font-weight:700}
+.ch-mio{align-self:flex-end;border-radius:16px 16px 5px 16px;background:var(--pri-s)}
+.ch-m small{display:flex;align-items:center;justify-content:flex-end;gap:4px;font-size:12.5px;min-height:20px}
+.ch-mio small{color:color-mix(in srgb,var(--pri-t) 75%,var(--mut))}
+.ch-m small button{border:0;background:none;color:inherit;cursor:pointer;padding:4px 6px;margin:-4px -8px -4px 0;border-radius:8px;font:inherit;opacity:.7}
+.ch-m small button svg{width:15px;height:15px;display:block}
+.ch-m small button:hover,.ch-m small button:focus-visible{opacity:1}.ch-m .ch-seguro{color:var(--rojo);font-weight:700;opacity:1}
+.ch-borrado p{color:var(--mut);font-style:italic}
+.ch-dia{align-self:center;font-size:13px;font-weight:650;color:var(--mut);padding:8px 0 2px}
+.ch-mas{align-self:center;min-height:38px;border:0;background:none;color:var(--pri-t);font:inherit;font-weight:650;cursor:pointer}
+.ch-vacio{margin:auto;padding:20px;text-align:center;color:var(--mut)}
+.ch-error{padding:8px 16px;color:var(--rojo);font-weight:600;font-size:14.5px}
+.ch-form{display:flex;align-items:flex-end;gap:8px;padding:10px;border-top:1px solid var(--linea);flex:none}
+.ch-form textarea{flex:1;min-width:0;min-height:46px;max-height:120px;resize:none;border:1.5px solid var(--linea2);border-radius:14px;padding:10px 14px;background:var(--sup);color:inherit;font:16px/1.45 inherit;font-family:inherit}
+.ch-form textarea:focus{outline:none;border-color:var(--pri);box-shadow:0 0 0 3px var(--pri-s)}
+.ch-enviar{width:46px;height:46px;display:grid;place-items:center;border:0;border-radius:14px;background:var(--pri);color:var(--sobre-pri);cursor:pointer;flex:none}
+.ch-caja :focus-visible{outline:3px solid var(--foco,#1f5fd6);outline-offset:-2px}
+#nav .ch-n{margin-left:auto}
+.icono[data-chat],.bt[data-chat]{position:relative}
+.icono[data-chat] .ch-n,.bt[data-chat] .ch-n{position:absolute;top:0;right:-2px;line-height:18px;min-width:18px;font-size:11.5px;padding:0 5px}
+@media(max-width:700px){.ch-caja{inset:0;width:auto;height:auto;border:0;border-radius:0;z-index:70;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}}
+@media(prefers-reduced-motion:reduce){.ch-caja{animation:none}}
+@media print{.ch-caja{display:none}}

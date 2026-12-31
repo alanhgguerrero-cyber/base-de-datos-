@@ -41,7 +41,7 @@ python -m uvicorn main:app --port 8000
 En Mac, usa `python3` y `pip3`.
 
 - La primera vez, la hoja se llena con 30 reportes sintéticos. Con `SEMBRAR=0` arranca vacía.
-- Pruebas: `pip install -r requirements-dev.txt` y luego `python -m pytest -q` (212 pruebas).
+- Pruebas: `pip install -r requirements-dev.txt` y luego `python -m pytest -q` (213 pruebas).
 
 ## Cuentas y permisos
 

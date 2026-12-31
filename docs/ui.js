@@ -237,6 +237,7 @@ const NAV = [
   {id: "nuevo", t: "Nuevo reporte", i: "i-nuevo"},
   {id: "reportes", t: "Reportes", i: "i-reportes", n: () => D ? D.filas.filter(f => !CERR.includes(f.estado)).length : 0},
   {id: "asignacion", t: "Asignación", i: "i-asignar", n: () => D ? D.filas.filter(f => abierto(f) && !f.asignado_id).length : 0, alerta: true},
+  {chat: true},
   {id: "descargar", t: "Descargar", i: "i-descargar"},
   {sep: true},
   {id: "equipo", t: "Equipo", i: "i-equipo", admin: true},
@@ -246,9 +247,9 @@ const TITULOS = {inicio: "Inicio", nuevo: "Nuevo reporte", reportes: "Reportes",
 function ruta() { const [v, a, b] = location.hash.replace(/^#/, "").split("/"); return {v: TITULOS[v] ? v : "inicio", a, b}; }
 function pintarMenu() {
   const r = ruta(), actual = r.v === "reporte" ? "reportes" : r.v;
-  $("nav").innerHTML = NAV.filter(n => !n.admin || YO.rol === "admin").map(n => n.sep ? `<div class="sep"></div>` :
+  $("nav").innerHTML = NAV.filter(n => !n.admin || YO.rol === "admin").map(n => n.sep ? `<div class="sep"></div>` : n.chat ? `<button type="button" data-chat>${ico("i-chat")}Mensajes</button>` :
     `<a href="#${n.id}" ${n.id === actual ? 'aria-current="page"' : ""}>${ico(n.i)}${n.t}${n.n && n.n() ? `<span class="cuenta-n${n.alerta ? " al" : ""}"${n.alerta ? ' title="Sin responsable"' : ""}>${n.n()}</span>` : ""}</a>`).join("")
-    + `<button type="button" data-chat>${ico("i-chat")}Mensajes</button><button type="button" data-salir>${ico("i-salir")}Cerrar sesión</button>`;
+    + `<button type="button" data-salir>${ico("i-salir")}Cerrar sesión</button>`;
   $("navAbajo").innerHTML = [["inicio", "Inicio", "i-inicio"], ["reportes", "Reportes", "i-reportes"]].map(([id, t, i]) =>
     `<a href="#${id}" ${id === actual ? 'aria-current="page"' : ""}>${ico(i)}${t}</a>`).join("")
     + `<a href="#nuevo" class="fab" aria-label="Nuevo reporte" ${actual === "nuevo" ? 'aria-current="page"' : ""}><span class="c">${ico("i-nuevo")}</span></a>`

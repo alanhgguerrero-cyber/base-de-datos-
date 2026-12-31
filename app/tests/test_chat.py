@@ -80,6 +80,13 @@ def test_borrar_solo_lo_propio(equipo):
     assert not main.cuentas.db._q("SELECT 1 FROM chat WHERE texto LIKE '%equivoqu%'").fetchone() and sin_leer(ana) == 0
 
 
+def test_la_pantalla_no_se_queda_con_archivos_viejos(equipo):
+    """Tras actualizar el sistema, el navegador debe preguntar si los archivos cambiaron."""
+    r = equipo["leo"].get("/static/chat.js")
+    assert r.headers["cache-control"] == "no-cache" and r.headers["etag"]
+    assert equipo["leo"].get("/static/chat.js", headers={"if-none-match": r.headers["etag"]}).status_code == 304
+
+
 def test_limites(equipo):
     leo = equipo["leo"]
     assert manda(leo, 0, "  \n ").status_code == 400 and manda(leo, 0, "a" * 1001).status_code == 400

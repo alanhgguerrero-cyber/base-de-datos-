@@ -247,6 +247,7 @@
   try { localStorage.removeItem("rep.demo.v1"); } catch {}
   try { S = JSON.parse(localStorage.getItem(CLAVE)); } catch {}
   if (!S || (!S.tocado && S.dia !== hoy())) sembrar();
+  addEventListener("storage", e => { if (e.key === CLAVE && e.newValue) try { S = JSON.parse(e.newValue); revC++; } catch {} });      // dos ventanas abiertas ven lo mismo
   S.sim.activo = false; S.extra ||= []; S.extra.forEach(sumar);
 
   // ---------- vistas ----------
@@ -340,8 +341,8 @@
   const nuevoC = (de, para, texto) => { chat().push({id: ++S.idC, fecha: ahora(), de, para, texto}); revC++; try { localStorage.setItem(CLAVE, JSON.stringify(S)); } catch {} };
   const mensajes = c => ({mas: false, mensajes: chat().filter(m => con(m) === +c).map(m => ({id: m.id, fecha: m.fecha, de: m.de, nombre: nomC(m.de), mio: m.de === 1, texto: m.borrado ? "" : m.texto, borrado: !!m.borrado}))});
   const resumenC = () => { const f = (c, nombre) => { const ms = chat().filter(m => con(m) === c), u = ms.at(-1); return {con: c, nombre, activo: true, sin_leer: ms.filter(m => m.de !== 1 && !m.borrado && m.id > (S.chatLeido[c] || 0)).length, ultimo: u ? {id: u.id, fecha: u.fecha, mio: u.de === 1, texto: u.borrado ? "" : u.texto, borrado: !!u.borrado, de: nomC(u.de)} : null}; };
-    const g = S.usuarios.filter(u => u.id !== 1 && u.activo !== false).map(u => f(u.id, u.nombre)).sort((a, b) => (b.ultimo?.id || 0) - (a.ultimo?.id || 0) || a.nombre.localeCompare(b.nombre)), cs = [f(0, "Todo el equipo"), ...g]; return {version: "c" + revC, sin_leer: cs.reduce((n, c) => n + c.sin_leer, 0), conversaciones: cs, dias: 90}; };
-  const enviarC = (c, b) => { nuevoC(1, +c, b.texto.trim()); if (+c) setTimeout(() => nuevoC(+c, 1, "Enterado, gracias. (Respuesta de ejemplo)"), 2500); return mensajes(c); };
+    const g = S.usuarios.filter(u => u.id !== 1 && u.activo !== false).map(u => f(u.id, u.nombre)).sort((a, b) => (b.ultimo?.id || 0) - (a.ultimo?.id || 0) || a.nombre.localeCompare(b.nombre)), cs = [f(0, "Todo el equipo"), ...g]; return {version: "c" + revC, sin_leer: cs.reduce((n, c) => n + c.sin_leer, 0), conversaciones: cs, dias: 90, nota: "En esta demostración nadie más recibe lo que escribes: las respuestas son de ejemplo."}; };
+  const enviarC = (c, b) => { nuevoC(1, +c, b.texto.trim()); setTimeout(() => +c ? nuevoC(+c, 1, "Enterado, gracias. (Respuesta de ejemplo)") : nuevoC(S.usuarios.find(u => u.id !== 1).id, 0, "Enterado. (Respuesta de ejemplo)"), 2500); return mensajes(c); };
   const RUTAS = [
     ["GET", /^chat$/, resumenC], ["GET", /^chat\/(\d+)$/, mensajes], ["POST", /^chat\/(\d+)$/, enviarC],
     ["POST", /^chat\/(\d+)\/leido$/, (c, b) => { S.chatLeido[c] = b.hasta; revC++; try { localStorage.setItem(CLAVE, JSON.stringify(S)); } catch {} return {ok: true}; }],

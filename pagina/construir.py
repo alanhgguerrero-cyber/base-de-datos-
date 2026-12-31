@@ -6,6 +6,7 @@ los lugares y las personas son inventados, porque una página publicada la puede
 
 Uso:  python pagina/construir.py        (después de cambiar algo en app/static)
 """
+import hashlib
 import json
 import re
 import shutil
@@ -54,6 +55,9 @@ def main():
     for extra in ("servidor.js", "xlsx.mini.min.js", "prueba.json"):
         shutil.copy(RAIZ / "pagina" / extra, DOCS / extra)
     (DOCS / ".nojekyll").touch()
+    for pag in DOCS.glob("*.html"):                   # cada versión pide sus propios archivos: el navegador no mezcla viejos con nuevos
+        pag.write_text(re.sub(r'(src|href)="([\w.]+\.(?:js|css))"', lambda m: f'{m[1]}="{m[2]}?v={hashlib.sha256((DOCS / m[2]).read_bytes()).hexdigest()[:8]}"',
+                              pag.read_text(encoding="utf-8")), encoding="utf-8")
     for f in DOCS.iterdir():                          # freno: nada del lugar de trabajo real sale a la página pública
         if f.name != "xlsx.mini.min.js" and (m := PRIVADOS.search(f.read_text(encoding="utf-8"))):
             shutil.rmtree(DOCS)

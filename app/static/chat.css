@@ -39,7 +39,7 @@
 .ch-vacio{margin:auto;padding:20px;text-align:center;color:var(--mut)}
 .ch-error{padding:8px 16px;color:var(--rojo);font-weight:600;font-size:14.5px}
 .ch-form{display:flex;align-items:flex-end;gap:8px;padding:10px;border-top:1px solid var(--linea);flex:none}
-.ch-form textarea{flex:1;min-width:0;min-height:46px;max-height:120px;resize:none;border:1.5px solid var(--linea2);border-radius:14px;padding:10px 14px;background:var(--sup);color:inherit;font:16px/1.45 inherit;font-family:inherit}
+.ch-form textarea{flex:1;min-width:0;min-height:46px;max-height:120px;resize:none;border:1.5px solid var(--linea2);border-radius:14px;padding:10px 14px;background:var(--sup);color:inherit;font-family:inherit;font-size:16px;line-height:1.45}
 .ch-form textarea:focus{outline:none;border-color:var(--pri);box-shadow:0 0 0 3px var(--pri-s)}
 .ch-enviar{width:46px;height:46px;display:grid;place-items:center;border:0;border-radius:14px;background:var(--pri);color:var(--sobre-pri);cursor:pointer;flex:none}
 .ch-caja :focus-visible{outline:3px solid var(--foco,#1f5fd6);outline-offset:-2px}

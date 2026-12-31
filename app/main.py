@@ -133,7 +133,9 @@ async def sesion(request: Request, call_next):
     ruta = request.url.path
     request.state.usuario = None if ruta.startswith("/static/") else cuentas.de_token(request.cookies.get(nombre_cookie(request)))
     respuesta = _revisar_paso(request) or await call_next(request)
-    if not ruta.startswith("/static/"):
+    if ruta.startswith("/static/"):
+        respuesta.headers["Cache-Control"] = "no-cache"      # el navegador pregunta si cambió: tras actualizar no mezcla archivos viejos y nuevos
+    else:
         respuesta.headers["Cache-Control"] = "no-store"
     respuesta.headers.update(CABECERAS)
     if sg.es_https(request):

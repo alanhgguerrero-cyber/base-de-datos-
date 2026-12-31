@@ -40,7 +40,7 @@ El sistema está construido, probado y corregido: los 21 problemas medibles que 
 
 ## Qué se ha comprobado
 
-- **212 pruebas automáticas** aprobadas; 59 imitan ataques. Al reabrir cinco huecos a propósito, las pruebas los detectaron todos.
+- **213 pruebas automáticas** aprobadas; 59 imitan ataques. Al reabrir cinco huecos a propósito, las pruebas los detectaron todos.
 - **Recorrido en navegador:** invitación, dos pasos, códigos de respaldo, sesiones y reporte sin conexión, en computadora y en tamaño de iPhone.
 - **Dos semanas simuladas** (420 mensajes, once personas), repetidas tres veces con el equipo completo, con una falta diaria y con dos:
 

@@ -25,6 +25,7 @@ window.Chat = (() => {
     if (!r.ok) throw new Error(d.error || "No se pudo. Intenta de nuevo.");
     return d;
   }
+  const mirando = () => !document.hidden && document.hasFocus();       // en computadora la ventana puede verse sin que nadie la esté usando
   const abierto = () => !!caja && !caja.hidden, q = s => caja.querySelector(s);
   const conv = c => R?.conversaciones.find(x => x.con === c);
 
@@ -37,10 +38,10 @@ window.Chat = (() => {
   }
   function pintar() { if (!abierto()) return; if (CON == null) lista(); else conversacion(); }
   function lista() {
-    if (caja.dataset.v !== "lista") {
-      caja.dataset.v = "lista"; caja.setAttribute("aria-label", "Mensajes del equipo");
+    if (caja.dataset.v !== "lista" + !!R) {
+      caja.dataset.v = "lista" + !!R; caja.setAttribute("aria-label", "Mensajes del equipo");
       caja.innerHTML = `<header><h2>Mensajes</h2><button type="button" class="ch-b" data-x aria-label="Cerrar mensajes">${ico("x")}</button></header><div class="ch-lista"></div>
-        <p class="ch-pie">Aquí solo se conversa: no cambia reportes ni permisos. No mandes contraseñas. Los mensajes se borran a los ${R?.dias || 90} días.</p>`;
+        <p class="ch-pie">${R?.nota ? `<b>${esc(R.nota)}</b> ` : ""}Aquí solo se conversa: no cambia reportes ni permisos. No mandes contraseñas. Los mensajes se borran a los ${R?.dias || 90} días.</p>`;
     }
     const foco = document.activeElement?.dataset?.con;
     q(".ch-lista").innerHTML = !R ? `<p class="ch-vacio">Cargando…</p>` : R.conversaciones.map(c => {
@@ -60,18 +61,20 @@ window.Chat = (() => {
     }
     const m = q(".ch-msjs"), abajo = m.scrollHeight - m.scrollTop - m.clientHeight < 60 || !m.childElementCount;
     let d = "", quien = null;
-    m.innerHTML = (MAS ? `<button type="button" class="ch-mas" data-mas>Ver anteriores</button>` : "") + (MSJ.length ? MSJ.map(x => {
+    const html = (MAS ? `<button type="button" class="ch-mas" data-mas>Ver anteriores</button>` : "") + (MSJ.length ? MSJ.map(x => {
       const f = cuando(x.fecha), sep = f !== d ? `<div class="ch-dia">${f}</div>` : "", nom = CON === 0 && !x.mio && (quien !== x.de || sep) ? `<b>${esc(x.nombre)}</b>` : ""; d = f; quien = x.de;
       return `${sep}<div class="ch-m${x.mio ? " ch-mio" : ""}${x.borrado ? " ch-borrado" : ""}">${nom}<p>${x.borrado ? "Mensaje borrado" : texto(x.texto)}</p><small>${hora(x.fecha)}${x.mio && !x.borrado ? `<button type="button" data-borrar="${x.id}" aria-label="Borrar este mensaje" title="Borrar">${ico("borrar")}</button>` : ""}</small></div>`; }).join("")
       : `<p class="ch-vacio">${CON === 0 ? "Lo que escribas aquí lo lee todo el equipo." : `Solo ${esc(c.nombre.split(" ")[0])} y tú leen esta conversación.`}<br>Escribe «#» y el número de un reporte para enlazarlo.</p>`);
+    if (m._html !== html) m.innerHTML = m._html = html;        // si no cambió nada, no se pierde lo que alguien esté seleccionando
     if (abajo) m.scrollTop = m.scrollHeight;
   }
   const alto = t => { t.style.height = "auto"; t.style.height = Math.min(120, t.scrollHeight + 2) + "px"; };
   function error(t) { const e = caja && q(".ch-error"); if (e) { e.textContent = t || ""; e.hidden = !t; } }
   async function leer() {
     const u = MSJ.at(-1)?.id, c = CON;
-    if (!u || c == null || !abierto() || document.hidden || (LEIDO[c] || 0) >= u) return;
-    LEIDO[c] = u; if (conv(c)?.sin_leer) await pedir(`/${c}/leido`, "POST", {hasta: u}).catch(() => { LEIDO[c] = 0; });
+    if (!u || c == null || !abierto() || !mirando() || (LEIDO[c] || 0) >= u) return;
+    LEIDO[c] = u; const f = conv(c); if (f) { R.sin_leer -= f.sin_leer; f.sin_leer = 0; marcar(); }       // el contador baja al momento
+    await pedir(`/${c}/leido`, "POST", {hasta: u}).catch(() => { LEIDO[c] = 0; });
   }
   async function traer() {                                    // lo último de la conversación abierta, sin perder lo anterior que ya se veía
     const c = CON; if (c == null) return;
@@ -84,7 +87,7 @@ window.Chat = (() => {
     const antes = R; R = await pedir(""); VER = R.version;
     if (antes) for (const c of R.conversaciones) {             // aviso solo de los mensajes directos; los de todos se cuentan en el botón
       const a = antes.conversaciones.find(x => x.con === c.con);
-      if (c.con && c.sin_leer > (a?.sin_leer || 0) && !(abierto() && CON === c.con && !document.hidden)) avisar(c.nombre, () => abrir(c.con));
+      if (c.con && c.sin_leer > (a?.sin_leer || 0) && !(abierto() && CON === c.con && mirando())) avisar(c.nombre, () => abrir(c.con));
     }
     marcar(); if (abierto()) { if (CON != null) await traer(); else pintar(); }
   }
@@ -131,7 +134,7 @@ window.Chat = (() => {
       else if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.target.matches("textarea")) { e.preventDefault(); enviar(); }
     });
     for (const t of ["paste", "copy", "cut"]) caja.addEventListener(t, e => e.stopPropagation());
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) enFila(leer); });
+    document.addEventListener("visibilitychange", () => enFila(leer)); window.addEventListener("focus", () => enFila(leer));
     marcar(); return enFila(refrescar);
   }
   let pendiente = false;

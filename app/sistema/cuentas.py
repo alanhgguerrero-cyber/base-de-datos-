@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS usuarios(
   clave TEXT DEFAULT '', activo INTEGER NOT NULL DEFAULT 1, ver INTEGER NOT NULL DEFAULT 1,
   tema TEXT DEFAULT 'auto', creado TEXT, ultimo_acceso TEXT,
   recibe INTEGER, atiende TEXT, turno TEXT, dias TEXT, ausente TEXT, visto TEXT,
-  llave2 TEXT DEFAULT '', respaldo2 TEXT DEFAULT '', ultimo2 INTEGER DEFAULT 0, externo TEXT DEFAULT '', clave_en TEXT);
+  llave2 TEXT DEFAULT '', respaldo2 TEXT DEFAULT '', ultimo2 INTEGER DEFAULT 0, externo TEXT DEFAULT '', clave_en TEXT, guia INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS sesiones(
   id INTEGER PRIMARY KEY AUTOINCREMENT, token TEXT NOT NULL UNIQUE, usuario_id INTEGER NOT NULL, metodo TEXT NOT NULL,
   dispositivo TEXT, ip TEXT, creada REAL NOT NULL, usada REAL NOT NULL, vence REAL NOT NULL, larga INTEGER NOT NULL DEFAULT 0);
@@ -68,7 +68,7 @@ CREATE INDEX IF NOT EXISTS ix_accesos ON accesos(usuario_id, id);
 """
 AGREGADAS = (("recibe", "INTEGER"), ("atiende", "TEXT"), ("turno", "TEXT"), ("dias", "TEXT"), ("ausente", "TEXT"), ("visto", "TEXT"),
              ("llave2", "TEXT DEFAULT ''"), ("respaldo2", "TEXT DEFAULT ''"), ("ultimo2", "INTEGER DEFAULT 0"), ("externo", "TEXT DEFAULT ''"),
-             ("clave_en", "TEXT"))
+             ("clave_en", "TEXT"), ("guia", "INTEGER DEFAULT 0"))
 
 
 def preparar(db: DB):
@@ -87,11 +87,11 @@ class FaltaCodigo(Exception):
 
 
 # ---------- almacén de usuarios ----------
-PUBLICOS = ("id", "nombre", "usuario", "correo", "rol", "origen", "activo", "tema", "creado", "ultimo_acceso")
+PUBLICOS = ("id", "nombre", "usuario", "correo", "rol", "origen", "activo", "tema", "creado", "ultimo_acceso", "guia")
 
 
 def publico(u: dict) -> dict:
-    return {k: (bool(u[k]) if k == "activo" else u[k]) for k in PUBLICOS} | {"dos_pasos": bool(u["llave2"])}
+    return {k: (bool(u[k]) if k in ("activo", "guia") else u[k]) for k in PUBLICOS} | {"dos_pasos": bool(u["llave2"])}
 
 
 def exige_dos_pasos(u: dict) -> bool:
@@ -175,6 +175,8 @@ class Cuentas:
             if cambios["tema"] not in ("claro", "oscuro", "auto"):
                 raise ErrorCuenta("Tema no válido.")
             permitidos["tema"] = cambios["tema"]
+        if "guia" in cambios:
+            permitidos["guia"] = int(bool(cambios["guia"]))
         if "rol" in cambios:
             if cambios["rol"] not in ROLES:
                 raise ErrorCuenta("Rol no válido.")

@@ -193,10 +193,10 @@ function camino(desde, hasta) {
   return [];
 }
 const ACCION = {   // estado → [destino, texto del botón, mensaje]
-  "Pendiente": ["En proceso", "Empezar a atender", "Marcado como «en proceso»."],
-  "En proceso": ["Atendido", "Ya quedó", "¡Listo! Reporte terminado."],
-  "Atendido": ["Pendiente", "Reabrir", "Reabierto: volvió a «por atender»."],
-  "Cancelado": ["Pendiente", "Reabrir", "Reabierto: volvió a «por atender»."],
+  "Pendiente": ["En proceso", "Empezar", "Quedó en proceso."],
+  "En proceso": ["Atendido", "Ya quedó", "¡Listo! Reporte atendido."],
+  "Atendido": ["Pendiente", "Reabrir", "Reabierto: quedó como pendiente."],
+  "Cancelado": ["Pendiente", "Reabrir", "Reabierto: quedó como pendiente."],
 };
 async function moverEstado(f, destino, msg) {
   if (destino === "Atendido") return terminar(f);
@@ -211,7 +211,7 @@ async function moverEstado(f, destino, msg) {
 function terminar(f) {
   const raiz = f.parecido_a || f.id, otros = D.filas.filter(x => x.id !== f.id && abierto(x) && (x.parecido_a || x.id) === raiz && puedeEditar(x));
   const d = $("dFin");
-  $("finTit").textContent = `Terminar: ${f.tipo}${f.area !== SE ? " · " + f.area : ""}`; $("finNota").value = f.solucion || "";
+  $("finTit").textContent = `Ya quedó: ${f.tipo}${f.area !== SE ? " · " + f.area : ""}`; $("finNota").value = f.solucion || "";
   $("finOtros").innerHTML = otros.length ? `<p class="etq">Avisan de lo mismo. ¿También quedaron?</p>` + otros.map(x => `<label class="casilla"><input type="checkbox" value="${x.id}" checked><span>#${x.id} · ${esc(x.mensaje.slice(0, 90))}</span></label>`).join("") : "";
   d.returnValue = ""; d.showModal(); $("finNota").focus();
   return new Promise((ok, no) => d.addEventListener("close", async () => {
@@ -219,7 +219,7 @@ function terminar(f) {
     const nota = $("finNota").value.trim(), ids = [f.id, ...[...$("finOtros").querySelectorAll("input:checked")].map(i => +i.value)], antes = ids.map(id => [id, D.filas.find(x => x.id === id)?.estado || f.estado]);
     try {
       for (const id of ids) { if (nota && (id !== f.id || nota !== (f.solucion || ""))) await patch(id, "solucion", nota); await patch(id, "estado", "Atendido"); }
-      aviso(ids.length > 1 ? `¡Listo! ${ids.length} reportes terminados.` : "¡Listo! Reporte terminado.", {deshacer: async () => {
+      aviso(ids.length > 1 ? `¡Listo! ${ids.length} reportes atendidos.` : "¡Listo! Reporte atendido.", {deshacer: async () => {
         try { for (const [id, e] of antes) for (const p of camino("Atendido", e === "Por revisar" ? "Pendiente" : e)) await patch(id, "estado", p); await refrescar(); aviso("Listo, se deshizo."); } catch (e) { aviso(e.message, {err: true}); }
       }});
       ok(true);
@@ -228,7 +228,7 @@ function terminar(f) {
 }
 async function confirmarIA(f) {
   await api(`/api/reportes/${f.id}/confirmar`, {method: "POST"});
-  aviso("Gracias. Pasó a «por atender».");
+  aviso("Gracias. Quedó como pendiente.");
 }
 
 // ======================= menú y rutas =======================
@@ -236,25 +236,23 @@ const NAV = [
   {id: "inicio", t: "Inicio", i: "i-inicio"},
   {id: "nuevo", t: "Nuevo reporte", i: "i-nuevo"},
   {id: "reportes", t: "Reportes", i: "i-reportes", n: () => D ? D.filas.filter(f => !CERR.includes(f.estado)).length : 0},
-  {id: "asignacion", t: "Asignación", i: "i-asignar", n: () => D ? D.filas.filter(f => abierto(f) && !f.asignado_id).length : 0, alerta: true},
+  {id: "asignacion", t: "Asignación", i: "i-asignar", admin: true, n: () => D ? D.filas.filter(f => abierto(f) && !f.asignado_id).length : 0, alerta: true},
   {chat: true},
-  {id: "descargar", t: "Descargar", i: "i-descargar"},
-  {sep: true},
   {id: "equipo", t: "Equipo", i: "i-equipo", admin: true},
-  {id: "cuenta", t: "Mi cuenta", i: "i-cuenta"},
-];
+];                                              // lo de cada día; lo demás está en «Más» (abrirMas)
+const EN_MAS = () => ["descargar", "cuenta", ...(YO.rol === "admin" ? [] : ["asignacion"])];
 const TITULOS = {inicio: "Inicio", nuevo: "Nuevo reporte", reportes: "Reportes", reporte: "Reporte", asignacion: "Asignación", descargar: "Descargar", equipo: "Equipo", cuenta: "Mi cuenta"};
 function ruta() { const [v, a, b] = location.hash.replace(/^#/, "").split("/"); return {v: TITULOS[v] ? v : "inicio", a, b}; }
 function pintarMenu() {
   const r = ruta(), actual = r.v === "reporte" ? "reportes" : r.v;
-  $("nav").innerHTML = NAV.filter(n => !n.admin || YO.rol === "admin").map(n => n.sep ? `<div class="sep"></div>` : n.chat ? `<button type="button" data-chat>${ico("i-chat")}Mensajes</button>` :
+  $("nav").innerHTML = NAV.filter(n => !n.admin || YO.rol === "admin").map(n => n.chat ? `<button type="button" data-chat>${ico("i-chat")}Mensajes</button>` :
     `<a href="#${n.id}" ${n.id === actual ? 'aria-current="page"' : ""}>${ico(n.i)}${n.t}${n.n && n.n() ? `<span class="cuenta-n${n.alerta ? " al" : ""}"${n.alerta ? ' title="Sin responsable"' : ""}>${n.n()}</span>` : ""}</a>`).join("")
-    + `<button type="button" data-salir>${ico("i-salir")}Cerrar sesión</button>`;
+    + `<button type="button" data-mas aria-haspopup="dialog" ${EN_MAS().includes(actual) ? 'aria-current="page"' : ""}>${ico("i-mas")}Más</button>`;
   $("navAbajo").innerHTML = [["inicio", "Inicio", "i-inicio"], ["reportes", "Reportes", "i-reportes"]].map(([id, t, i]) =>
     `<a href="#${id}" ${id === actual ? 'aria-current="page"' : ""}>${ico(i)}${t}</a>`).join("")
     + `<a href="#nuevo" class="fab" aria-label="Nuevo reporte" ${actual === "nuevo" ? 'aria-current="page"' : ""}><span class="c">${ico("i-nuevo")}</span></a>`
-    + `<a href="#asignacion" ${actual === "asignacion" ? 'aria-current="page"' : ""}>${ico("i-asignar")}Asignación</a>`
-    + `<button type="button" id="bMas" ${["equipo", "cuenta", "descargar"].includes(actual) ? 'aria-current="page"' : ""}>${ico("i-mas")}Más</button>`;
+    + (YO.rol === "admin" ? `<a href="#asignacion" ${actual === "asignacion" ? 'aria-current="page"' : ""}>${ico("i-asignar")}Asignación</a>` : `<button type="button" data-chat>${ico("i-chat")}Mensajes</button>`)
+    + `<button type="button" data-mas aria-haspopup="dialog" ${["equipo", ...EN_MAS()].includes(actual) ? 'aria-current="page"' : ""}>${ico("i-mas")}Más</button>`;
   Chat.marcar();
   $("tituloMovil").textContent = TITULOS[r.v];
   const mios = D ? D.filas.filter(f => abierto(f) && esMio(f)).length : 0;
@@ -263,6 +261,7 @@ function pintarMenu() {
 function pintarYo() {
   $("avatar").outerHTML = avatar(YO.nombre).replace('class="avatar ', 'id="avatar" class="avatar ');
   $("avatarMovil").style.setProperty("--c", colorDe(YO.nombre)); $("avatarMovil").textContent = iniciales(YO.nombre);
+  document.body.classList.toggle("equipo", YO.rol !== "admin");
   $("yoNombre").textContent = YO.nombre; $("yoRol").textContent = YO.rol === "admin" ? "Administrador" : "Equipo";
   pintarTema();
 }
@@ -279,16 +278,36 @@ async function salir() {
 }
 document.addEventListener("click", e => {
   if (e.target.closest("[data-salir]")) return salir();
-  if (e.target.closest("#bMas")) return abrirMas();
+  if (e.target.closest("[data-mas]")) return $("mas").hidden ? abrirMas() : ($("mas").hidden = true);
   if (e.target.closest("[data-cerrar]") || e.target.closest("#masCaja a")) $("mas").hidden = true;
 });
 function abrirMas() {
-  $("masCaja").innerHTML = `<a href="#descargar">${ico("i-descargar")}Descargar</a>` + (YO.rol === "admin" ? `<a href="#equipo">${ico("i-equipo")}Equipo</a>` : "")
-    + `<a href="#cuenta">${ico("i-cuenta")}Mi cuenta</a><a href="/hoja">${ico("i-hoja")}Lista completa</a>`
+  const admin = YO.rol === "admin";
+  $("masCaja").innerHTML = (admin ? `<a href="#equipo" class="solo-cel">${ico("i-equipo")}Equipo</a>` : `<a href="#asignacion">${ico("i-asignar")}Asignación</a>`)
+    + `<a href="#descargar">${ico("i-descargar")}Descargar</a><a href="/hoja"${admin ? ' class="solo-cel"' : ""}>${ico("i-hoja")}Lista completa</a>`
+    + `<a href="#cuenta">${ico("i-cuenta")}Mi cuenta</a><button type="button" id="masGuia">${ico("i-ayuda")}Cómo se usa</button>`
     + `<button type="button" id="masTema">${ico(T_ICO[Tema.get()])}Tema: ${T_NOM[Tema.get()]}</button>`
     + `<button type="button" data-salir>${ico("i-salir")}Cerrar sesión</button>`;
   $("mas").hidden = false;
+  const c = $("masCaja"), b = [...document.querySelectorAll("#nav [data-mas]")].find(x => x.offsetParent);          // en computadora se abre junto a su botón
+  c.style.cssText = b ? `bottom:auto;top:${Math.max(12, Math.min(b.getBoundingClientRect().bottom + 6, innerHeight - c.offsetHeight - 12))}px` : "";
   $("masTema").onclick = () => { ciclarTema(); abrirMas(); };
+  $("masGuia").onclick = () => { $("mas").hidden = true; if (ruta().v === "inicio") return verGuia(); history.pushState(null, "", "#inicio"); mostrar(); verGuia(); };
+  [...$("masCaja").children].find(x => x.offsetParent)?.focus({preventScroll: true});
+}
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("mas").hidden) { $("mas").hidden = true; [...document.querySelectorAll("[data-mas]")].find(x => x.offsetParent)?.focus(); } });
+/** La guía de la primera vez. Señala los botones reales del Inicio, que hasta entonces se muestra en su versión más corta. */
+function verGuia() {
+  const admin = YO.rol === "admin", cel = innerWidth <= 900;
+  Guia.abrir([
+    {en: ".hero .btn", titulo: "Registra lo que pasa", texto: "Escríbelo con tus palabras. El sistema llena lo demás."},
+    {en: ".parati", hasta: ".lista-mini a", titulo: "Atiende lo que te toca", texto: "Aparece solo en Inicio. Toca «Empezar» al ir y «Ya quedó» al acabar.", extra: `<p class="guia-ej" aria-hidden="true"><span class="btn suave chico">Empezar</span>${ico("i-flecha")}<span class="btn pri chico">Ya quedó</span></p>`},
+    {en: "[data-chat]", titulo: "Habla con tu equipo", texto: "Mándales un mensaje cuando lo necesites." + (admin ? "" : " Lo demás, y esta guía, está en «Más».")},
+    ...(admin ? [{en: cel ? "[data-mas]" : `#nav [href="#equipo"]`, titulo: "Suma a tu equipo", texto: `En «${cel ? "Más» → «" : ""}Equipo» creas sus cuentas y eliges qué atiende cada quien.`}] : []),
+  ], () => {
+    if (!YO.guia) { YO.guia = true; api("/api/yo", {method: "PATCH", body: {guia: true}}).catch(() => {}); }
+    mostrar();
+  });
 }
 
 function mostrar() {
@@ -304,6 +323,7 @@ function mostrar() {
 }
 addEventListener("hashchange", mostrar);
 async function refrescar() {
+  if (Guia.activa()) return;                    // lo que señala la guía no debe moverse; al cerrarla se pone al día
   await cargar(); pintarMenu();
   const r = ruta();
   if (r.v === "inicio") vInicio(r, false);
@@ -321,30 +341,33 @@ function vInicio(r, anim = true) {
   const frase = abiertos ? `Hoy llegaron <b>${D.hoy.total}</b> ${D.hoy.total === 1 ? "reporte" : "reportes"}. Quedan <b>${abiertos}</b> por resolver${urg.length ? `, <b>${urg.length} ${urg.length === 1 ? "urgente" : "urgentes"}</b>` : ""}${D.kpi.vencidos ? ` y <b>${D.kpi.vencidos}</b> ${D.kpi.vencidos === 1 ? "ya pasó" : "ya pasaron"} su tiempo` : ""}.`
     : "Todo al día: no hay reportes pendientes.";
   const e = i => anim ? ` class="entra" style="--i:${i}"` : "";
-  const kpis = [["atender", g.atender.length, "por atender", "#2563eb"], ["confirmar", g.confirmar.length, "por confirmar", "#f59e0b"],
-    ["proceso", g.proceso.length, "en proceso", "#8b5cf6"], ["terminados", g.hoyTerminados.length, "terminados hoy", "#0e8a4f"]];
+  const kpis = [["atender", g.atender.length, g.atender.length === 1 ? "pendiente" : "pendientes", "#2563eb"], ["confirmar", g.confirmar.length, "por revisar", "#f59e0b"],
+    ["proceso", g.proceso.length, "en proceso", "#8b5cf6"], ["terminados", g.hoyTerminados.length, g.hoyTerminados.length === 1 ? "atendido hoy" : "atendidos hoy", "#0e8a4f"]];
   const tipos = Object.entries(D.hoy.por_tipo).slice(0, 5), max = Math.max(1, ...tipos.map(t => t[1]));
   const ev = D.piloto.eventos.slice(0, 5);
   const mios = D.filas.filter(f => abierto(f) && esMio(f)).sort((a, b) => (b.estado === "En proceso") - (a.estado === "En proceso") || (b.bucket === "urgente") - (a.bucket === "urgente") || orden(a, b));
+  const corto = YO.rol !== "admin" || !YO.guia;       // el equipo (y quien entra por primera vez) ve solo lo suyo; los números son para coordinar
+  const urgM = mios.filter(f => f.bucket === "urgente").length, urgO = D.filas.filter(f => f.bucket === "urgente" && f.estado === "Pendiente" && !esMio(f)).length;
+  const mia = mios.length ? `Te ${mios.length === 1 ? "toca" : "tocan"} <b>${mios.length}</b> ${mios.length === 1 ? "reporte" : "reportes"}${urgM ? `, <b>${urgM} ${urgM === 1 ? "urgente" : "urgentes"}</b>` : ""}.` : "No tienes nada pendiente.";
   const comp = D.compartidos.map(c => ({c, f: D.filas.find(x => x.id === c.reporte_id)})).filter(x => x.f && abierto(x.f));
   const yo = persona(YO.id), recibo = yo?.recibe;
   $("vista").innerHTML = `
-  ${avisosSeguridad()}
+  ${YO.guia ? avisosSeguridad() : ""}
   <section class="hero${anim ? " entra" : ""}">
     ${ondasSVG}
-    <div class="hero-cont"><div><h1>${saludo}, ${esc(primerNombre(YO.nombre))}</h1><p>${frase}</p></div>
+    <div class="hero-cont"><div><h1>${saludo}, ${esc(primerNombre(YO.nombre))}</h1><p>${corto ? mia : frase}</p></div>
       <a class="btn pri grande" href="#nuevo">${ico("i-nuevo")}Registrar un reporte</a></div>
   </section>
-  <nav class="kpis" aria-label="Reportes por estado">${kpis.map(([dest, n, txt, c]) => `<a class="kpi" style="--c:${c}" href="#reportes/${dest}"><b data-cuenta="${n}">0</b><span>${txt}</span></a>`).join("")}</nav>
-  ${mios.length || comp.length || recibo ? `<section class="caja parati"${e(4)}><header><h2>Para ti</h2>${recibo ? `<label class="casilla vino"><input type="checkbox" id="iVino" ${yo.ausente ? "" : "checked"}>Hoy estoy trabajando</label>` : ""}</header>
+  ${corto ? "" : `<nav class="kpis" aria-label="Reportes por estado">${kpis.map(([dest, n, txt, c]) => `<a class="kpi" style="--c:${c}" href="#reportes/${dest}"><b data-cuenta="${n}">0</b><span>${txt}</span></a>`).join("")}</nav>`}
+  ${corto || mios.length || comp.length || recibo ? `<section class="caja parati"${e(4)}><header><h2>Para ti</h2>${recibo ? `<label class="casilla vino"><input type="checkbox" id="iVino" ${yo.ausente ? "" : "checked"}>Hoy estoy trabajando</label>` : ""}</header>
     ${mios.length ? `<div class="lista-mini">${mios.slice(0, 6).map(f => filaMini(f, f.estado === "Por revisar" ? "Revisar" : f.estado === "En proceso" ? "Ya quedó" : "Empezar")).join("")}</div>${mios.length > 6 ? `<a class="btn texto chico" href="#reportes/todos/mios">Ver los ${mios.length}</a>` : ""}`
-      : `<p class="mut">${yo?.ausente ? "Marcaste que hoy no vienes: lo tuyo pasó a otras personas." : "No tienes reportes asignados. Cuando te toque uno, aparecerá aquí con un aviso."}</p>`}
+      : `<p class="mut">${yo?.ausente ? "Marcaste que hoy no vienes: lo tuyo pasó a otras personas." : "Cuando te toque un reporte, aparecerá aquí con un aviso."}</p>`}
     ${comp.length ? `<h3 class="sub-h">Compartidos contigo</h3><div class="lista-mini">${comp.slice(0, 5).map(({c, f}) => filaMini(f, "", `${c.por}${c.nota ? `: «${c.nota}»` : " te lo compartió"}`, !c.visto)).join("")}</div>` : ""}</section>` : ""}
-  <div class="grid2">
+  ${corto ? (urgO && YO.guia ? `<a class="nota-hoja enlace-n" href="#reportes/atender">${ico("i-alerta")}<span class="t"><b>${urgO} ${urgO === 1 ? "urgente" : "urgentes"} del equipo sin empezar.</b> Mira si puedes ayudar.</span>${ico("i-flecha")}</a>` : "") : `<div class="grid2">
     <section class="caja"${e(5)}><header><h2>Urgentes ahora</h2>${urg.length ? `<a class="btn texto chico" href="#reportes/atender">Ver todos</a>` : ""}</header>
       ${urg.length ? `<div class="lista-mini">${urg.sort(orden).slice(0, 5).map(f => `<a href="#reporte/${f.id}"><span class="ic" style="--c:${colorTipo(f.tipo)}">${icoTipo(f.tipo)}</span>
         <span class="t"><b>${esc(f.tipo)}${f.area !== "Sin especificar" ? " · " + esc(f.area) : ""}</b><small>${esc(f.estado)} · ${esc(nombreDe(f) || "sin responsable")} · llegó ${esc(hace(f.fecha))}</small></span>
-        ${f.vencido ? `<span class="insignia ven">Vencido</span>` : ""}${ico("i-flecha")}</a>`).join("")}</div>`
+        ${f.vencido ? `<span class="insignia ven">Pasó su tiempo</span>` : ""}${ico("i-flecha")}</a>`).join("")}</div>`
         : `<div class="vacio">${ico("i-check")}<b>Nada urgente</b>Cuando llegue algo urgente aparecerá aquí.</div>`}
     </section>
     <section class="caja"${e(6)}><h2>Lo más reportado hoy</h2>
@@ -355,7 +378,7 @@ function vInicio(r, anim = true) {
   </div>
   <details class="caja plegado grande" ${e(7).replace('class="entra"', "")}><summary>Lo que el sistema hizo solo${D.piloto.activo ? "" : ` <span class="insignia rev">Apagado</span>`}</summary>
     ${ev.length ? `<ul class="tiempo">${ev.map(x => `<li>${esc(x.texto)}<small>${esc(fechaLarga(x.fecha + ":00"))}</small></li>`).join("")}</ul>` : `<p class="mut">Aún no hay actividad.</p>`}
-  </details>`;
+  </details>`}`;
   $("vista").querySelectorAll("[data-cuenta]").forEach(el => { if (!anim) el.dataset.v = el.dataset.cuenta; contar(el, +el.dataset.cuenta); });
   requestAnimationFrame(() => $("vista").querySelectorAll("[data-ancho]").forEach(i => i.style.width = i.dataset.ancho + "%"));
   $("sFuiYo")?.addEventListener("click", async () => { try { await api("/api/yo/reconocer", {method: "POST"}); D.aviso_acceso = null; vInicio(r, false); } catch (err) { aviso(err.message, {err: true}); } });
@@ -523,7 +546,7 @@ function exito(r) {
     <svg class="check-anim" viewBox="0 0 88 88" aria-hidden="true"><circle cx="44" cy="44" r="40"/><path d="M27 45l11 11 23-24"/></svg>
     <h1 tabindex="-1">${r.repetido ? "Ese reporte ya estaba" : "Reporte registrado"}</h1>
     <p><b>${esc(r.tipo)}${r.area !== SE ? " · " + esc(r.area) : ""}</b>${r.prioridad === "Alta" ? ` <span class="insignia urg">Urgente</span>` : ""}</p>
-    ${r.estado === "Por revisar" ? `<p class="mut">El sistema tuvo dudas, así que quedó en «Por confirmar».</p>` : ""}
+    ${r.estado === "Por revisar" ? `<p class="mut">El sistema tuvo dudas, así que quedó en «Por revisar».</p>` : ""}
     ${r.repetido ? "" : `<div class="tocado">${p ? `${avatar(p.nombre)}<span>Le tocó a <b>${esc(r.asignado_id === YO.id ? "ti" : p.nombre)}</b></span>` : `${ico("i-alerta")}<span><b>Quedó sin responsable</b><small>${esc(r.asignado_motivo || "")}</small></span>`}<button class="btn texto chico" id="eCambiar">Cambiar</button></div>`}
     <div class="acc"><button class="btn pri grande" id="eOtro">${ico("i-nuevo")}Registrar otro</button>
       <a class="btn sec grande" href="#reporte/${r.id}">Ver el reporte</a></div></div>`;
@@ -533,10 +556,10 @@ function exito(r) {
 }
 
 // ======================= REPORTES =======================
-const PEST = [["atender", "Por atender", "Nadie los ha empezado. Lo urgente va primero."],
-  ["confirmar", "Por confirmar", "El sistema tuvo dudas. Dile si entendió bien."],
+const PEST = [["atender", "Pendientes", "Nadie los ha empezado. Lo urgente va primero."],
+  ["confirmar", "Por revisar", "El sistema tuvo dudas. Dile si entendió bien."],
   ["proceso", "En proceso", "Alguien los está atendiendo."],
-  ["terminados", "Terminados", "Lo resuelto en los últimos 30 días."],
+  ["terminados", "Atendidos", "Lo resuelto en los últimos 30 días."],
   ["todos", "Todos", "Lo abierto y lo cerrado en los últimos 30 días. Lo anterior está en la lista completa."]];
 const FILTRO = {tab: "atender", q: "", area: "", bucket: "", resp: "", limite: 30};
 const FILTRO_RESP = {mios: f => esMio(f), sin: f => !f.asignado_id && abierto(f), comp: f => !!compartidoCon(f.id)};
@@ -584,7 +607,7 @@ function tarjeta(f, anim, i) {
   if (f.estado === "Pendiente" && !esMio(f)) acc = `<button class="btn suave chico" data-a="tomar">Yo lo atiendo</button>`;
   else if (!puedeEditar(f)) acc = "";
   const quien = nombreDe(f), resp = f.estado === "Cancelado" ? "" : quien ? `<span class="resp${esMio(f) ? " mio" : ""}">${avatar(quien, "mini-a")}${esMio(f) ? "Te toca a ti" : (f.estado === "Atendido" ? "Lo atendió " : f.estado === "En proceso" ? "Lo atiende " : "Le toca a ") + esc(quien)}</span>` : abierto(f) ? `<span class="resp sin">${ico("i-alerta")}Sin responsable</span>` : "";
-  const cuando = f.estado === "Atendido" && f.atendido_en ? `terminado ${hace(f.atendido_en)}` : `llegó ${hace(f.fecha)}`;
+  const cuando = f.estado === "Atendido" && f.atendido_en ? `atendido ${hace(f.atendido_en)}` : `llegó ${hace(f.fecha)}`;
   return `<article class="tj${anim ? " entra" : ""}" style="--c:${C_BK[f.bucket] || "#888"};--i:${i}" data-id="${f.id}" tabindex="0" aria-label="Reporte ${f.id}: ${esc(f.tipo)}">
     <span class="ic" style="--c:${colorTipo(f.tipo)}">${icoTipo(f.tipo)}</span>
     <div><h3>${esc(f.tipo)}${esc(lugar)} ${ins.join("")}</h3><p class="msg">${esc(f.mensaje)}</p>
@@ -607,7 +630,7 @@ function pintarLista(anim) {
   const vis = lista.slice(0, FILTRO.limite);
   $("lista").innerHTML = vis.length ? vis.map((f, i) => tarjeta(f, anim, i)).join("")
     + (lista.length > vis.length ? `<button class="btn sec" id="verMas" style="justify-self:center">Ver ${lista.length - vis.length} más</button>` : "")
-    : `<div class="vacio">${ico(hayFiltro ? "i-buscar" : "i-check")}<b>${hayFiltro ? "Nada coincide" : {atender: "No hay reportes por atender", confirmar: "Nada por confirmar", proceso: "Nadie está atendiendo algo ahora", terminados: "Nada terminado en los últimos 30 días", todos: "Aún no hay reportes"}[FILTRO.tab]}</b>
+    : `<div class="vacio">${ico(hayFiltro ? "i-buscar" : "i-check")}<b>${hayFiltro ? "Nada coincide" : {atender: "No hay pendientes", confirmar: "Nada por revisar", proceso: "Nadie está atendiendo algo ahora", terminados: "Nada atendido en los últimos 30 días", todos: "Aún no hay reportes"}[FILTRO.tab]}</b>
       ${hayFiltro ? "Prueba con otra palabra o quita los filtros." : "Cuando llegue algo nuevo aparecerá aquí solo."}</div>`;
 }
 async function clicTarjeta(e) {
@@ -678,7 +701,7 @@ function vAsignacion(r, anim = true) {
   const resto = D.equipo.filter(p => !activos.includes(p)), enTurno = activos.filter(p => p.estado === "turno").length, faltan = activos.filter(p => p.estado === "ausente").length;
   const urg = ab.filter(f => f.bucket === "urgente").length, max = Math.max(6, ...activos.map(p => p.abiertos));
   const mini = f => `<li class="asig${f.vencido ? " tarde" : ""}" draggable="true" data-rep="${f.id}" style="--c:${colorTipo(f.tipo)}"><span class="ic">${icoTipo(f.tipo)}</span>
-    <a href="#reporte/${f.id}" draggable="false"><b>${esc(f.tipo)}${f.area !== SE ? " · " + esc(f.area) : ""}</b><small>${f.bucket === "urgente" ? `<em class="u">Urgente</em> · ` : ""}${f.estado === "En proceso" ? `<em class="p">En proceso</em> · ` : f.estado === "Por revisar" ? "Por confirmar · " : ""}${esc(hace(f.fecha).replace("hace ", ""))}${f.vencido ? " · pasó su tiempo" : ""}</small></a>
+    <a href="#reporte/${f.id}" draggable="false"><b>${esc(f.tipo)}${f.area !== SE ? " · " + esc(f.area) : ""}</b><small>${f.bucket === "urgente" ? `<em class="u">Urgente</em> · ` : ""}${f.estado === "En proceso" ? `<em class="p">En proceso</em> · ` : f.estado === "Por revisar" ? "Por revisar · " : ""}${esc(hace(f.fecha).replace("hace ", ""))}${f.vencido ? " · pasó su tiempo" : ""}</small></a>
     <button type="button" class="icono" data-pasar="${f.id}" aria-label="${f.asignado_id ? "Pasar" : "Asignar"} el reporte ${f.id}" title="${f.asignado_id ? "Pasar a otra persona" : "Asignar"}">${ico(f.asignado_id ? "i-pasar" : "i-asignar")}</button></li>`;
   const alto = scrollY;
   $("vista").innerHTML = `
@@ -780,7 +803,7 @@ async function vDetalle(r, anim = true) {
   const idx = PASOS.indexOf(R.estado);
   const sig = CFG.transiciones[R.estado] || {};
   const principal = R.estado === "Por revisar" ? null : ACCION[R.estado]?.[0];
-  const acciones = (R.estado === "Pendiente" && !esMio(R) ? `<button class="btn ${R.editable ? "sec" : "pri"}" data-tomar>Yo lo atiendo</button>` : "") + (!R.editable ? "" : (R.estado === "Por revisar" ? `<button class="btn pri" data-confirmar>${ico("i-check")}La IA lo entendió bien</button>` : "")
+  const acciones = (R.estado === "Pendiente" && !esMio(R) ? `<button class="btn ${R.editable ? "sec" : "pri"}" data-tomar>Yo lo atiendo</button>` : "") + (!R.editable ? "" : (R.estado === "Por revisar" ? `<button class="btn pri" data-confirmar>${ico("i-check")}Sí, es correcto</button>` : "")
     + Object.entries(sig).filter(([d]) => !(R.estado === "Por revisar" && d === "Pendiente")).map(([d, ev]) =>
       `<button class="btn ${d === principal ? "pri" : d === "Cancelado" ? "texto" : "sec"}" data-dst="${esc(d)}">${esc(d === principal ? ACCION[R.estado][1] : CFG.eventos[ev] || d)}</button>`).join(""));
   const resp = nombreDe(R), motivo = R.asignado_por === "automático" ? R.asignado_motivo : R.asignado_por ? `Lo asignó ${R.asignado_por}${R.asignado_motivo ? `: ${R.asignado_motivo}` : ""}` : R.asignado_motivo;
@@ -800,7 +823,7 @@ async function vDetalle(r, anim = true) {
   ${!R.editable ? `<div class="nota-hoja">${ico("i-llave-cand")}<span>Este reporte está en <b>«${esc(R.hoja?.nombre || "")}»</b>, la hoja de ${esc(R.hoja?.dueno_nombre || "otra persona")}. Puedes verlo, compartirlo o tomarlo; para cambiar sus datos hay que tenerlo asignado.</span></div>` : ""}
   <section class="caja${anim ? " entra" : ""}" style="margin-bottom:18px"><h2>Seguimiento</h2>
     ${R.estado === "Cancelado" ? `<p class="mut" style="margin-bottom:12px">Este reporte se canceló. Puedes reabrirlo si fue un error.</p>` :
-    `<div class="pasos">${PASOS.map((p, i) => `<div class="paso ${i < idx ? "hecho" : i === idx ? "actual" : ""}"><span class="bola">${i < idx ? ico("i-check") : ""}</span>${p === "Por revisar" ? "Por confirmar" : p}</div>`).join("")}</div>`}
+    `<div class="pasos">${PASOS.map((p, i) => `<div class="paso ${i < idx ? "hecho" : i === idx ? "actual" : ""}"><span class="bola">${i < idx ? ico("i-check") : ""}</span>${p}</div>`).join("")}</div>`}
     <div class="quien">${resp ? avatar(resp) : `<span class="avatar nadie">?</span>`}<div class="t"><b>${resp ? (esMio(R) ? "Te toca a ti" : esc(resp)) : "Sin responsable"}</b><small>${esc(motivo || "Todavía no se asigna.")}</small></div>
       ${CERR.includes(R.estado) ? "" : `<button class="btn texto chico" id="dPasar">${resp ? "Cambiar" : "Asignar"}</button>`}<button class="btn sec chico" id="dCompartirB">${ico("i-compartir")}Compartir</button></div>
     ${acciones ? `<div class="acciones" style="margin-top:16px" id="dAcc">${acciones}</div>` : ""}</section>
@@ -1096,7 +1119,8 @@ async function pintarSeguridad(abrir) {
     $("ondasTexto").textContent = `Hola, ${primerNombre(YO.nombre)}`;
     Importar.iniciar({alTerminar: res => { location.href = "/hoja?tabla=" + res.tabla_id; }});
   } catch (e) { aviso("No se pudo cargar: " + e.message, {err: true}); }
-  await Ondas.ocultar(1700);
+  await Ondas.ocultar(YO && !YO.guia ? 300 : 1700);
+  if (YO && D && !YO.guia && ruta().v === "inicio") verGuia();
   setInterval(async () => { try { const v = await api("/api/version"); Chat.version(v.chat); if (v.version !== VERSION) await refrescar(); } catch {} }, 3000);
   setInterval(() => { if (!document.querySelector("dialog[open]") && ["inicio", "reportes", "asignacion"].includes(ruta().v) && !$("menuG")) refrescar().catch(() => {}); }, 60000);
 })();

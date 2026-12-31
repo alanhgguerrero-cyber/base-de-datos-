@@ -336,6 +336,7 @@ class CambioUsuario(BaseModel):
 class Perfil(BaseModel):
     nombre: str | None = None
     tema: str | None = None
+    guia: bool | None = None                           # ya vio la guía de la primera vez
 
 
 class CambioClave(BaseModel):

@@ -384,3 +384,41 @@ dialog .izq{margin-right:auto}
   .datos{grid-template-columns:repeat(2,minmax(0,1fr))}.datos>div:first-child{grid-column:1/-1}
   .det-cab{gap:12px;align-items:flex-start}.det-cab .ic{width:46px;height:46px;border-radius:14px}.det-cab .ic svg.i{width:24px;height:24px}
 }
+
+/* ===== menú corto: lo de cada día a la vista, lo demás en «Más» ===== */
+#nav button[aria-current=page]{background:var(--pri-s);color:var(--pri-t)}
+.equipo .hoja-link,.equipo #bTema,.equipo .arriba [data-chat],.equipo #bTemaMovil{display:none}
+.abajo [data-chat]{position:relative}
+.abajo [data-chat] .ch-n{position:absolute;top:2px;left:calc(50% + 6px);line-height:18px;min-width:18px;font-size:11.5px;padding:0 5px}
+.hoja-mas-caja{max-height:88vh;overflow-y:auto}
+@media (min-width:901px){
+  .solo-cel{display:none!important}
+  .hoja-mas-fondo{background:none}
+  .hoja-mas-caja{left:14px;right:auto;bottom:88px;width:264px;border-radius:18px;border:1px solid var(--linea2);padding:8px;animation:escalar .15s both}
+  .hoja-mas-caja::before{display:none}
+  .hoja-mas-caja a,.hoja-mas-caja button{padding:10px 12px;font-size:15.5px}
+}
+.enlace-n{text-decoration:none;color:inherit}
+.parati .mut{font-size:16px}.parati{scroll-margin-top:72px}
+
+/* ===== guía de la primera vez ===== */
+.guia{position:fixed;inset:0;z-index:90;overflow:hidden;animation:aparecer .25s both}
+.guia-hueco{position:absolute;border-radius:16px;box-shadow:0 0 0 200vmax rgba(4,15,18,.68);outline:3px solid #fff;transition:left .35s,top .35s,width .35s,height .35s}
+.guia-carta{position:absolute;width:min(340px,calc(100vw - 24px));padding:20px 22px;border-radius:20px;background:var(--sup);color:var(--tinta);box-shadow:var(--sombra2);transition:left .35s,top .35s}
+.guia-carta h2{font-size:21px;margin:2px 0 6px}
+.guia-carta p{font-size:16.5px;line-height:1.45}
+.guia-carta .guia-n{font-size:14px;font-weight:650;color:var(--mut)}
+.guia-ej{display:flex;align-items:center;gap:8px;margin-top:12px}.guia-ej svg.i{width:18px;height:18px;color:var(--mut)}
+.guia-carta .pie{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+.guia-q,.guia-q *{animation:none!important;transition:none!important}
+
+/* «Para ti» en el celular: el texto usa todo el ancho y el botón va debajo */
+.lista-mini .t small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+@media (max-width:700px){
+  .lista-mini a:has([data-mini]){flex-wrap:wrap;padding:12px 4px;gap:10px 12px}
+  .lista-mini a:has([data-mini]) .t{flex:1 1 calc(100% - 52px);font-size:16px}
+  .lista-mini a:has([data-mini]) .btn{margin-left:52px;flex:1;min-height:44px}
+  .parati>header{flex-wrap:wrap;gap:6px 14px}.parati h2{white-space:nowrap}
+}
+@media (max-width:380px){.barra-guardar{flex-wrap:nowrap;padding:10px;gap:6px}.barra-guardar .btn{padding:0 12px;font-size:15.5px;white-space:nowrap}.barra-guardar .btn.pri{flex:1}}
+@media (max-height:600px) and (max-width:700px){.guia-ej{display:none}.guia-carta{padding:14px 18px}}

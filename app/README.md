@@ -2,7 +2,7 @@
 
 Un sistema web donde cada reporte que llega por correo, WhatsApp, radio o formulario se registra y clasifica solo. Cada persona entra con su cuenta (propia o la de su organización).
 
-- **La aplicación** (`/`) tiene un menú sencillo: Inicio, Nuevo reporte, Reportes, Descargar, Equipo y Mi cuenta.
+- **La aplicación** (`/`) tiene un menú corto: Inicio, Nuevo reporte, Reportes, Mensajes y **Más** (con lo que se usa de vez en cuando). Los administradores ven además Asignación y Equipo.
   - Al entrar aparece una animación de ondas mientras carga y una bienvenida con el resumen del día.
   - **Nuevo reporte** es un formulario normal, sin cuadrícula: escribes qué pasó y la IA propone el tipo, el lugar, la persona y la urgencia; tú cambias lo que quieras con botones grandes.
   - Cada reporte tiene su página con seguimiento paso a paso, datos editables, tiempos e historial.
@@ -41,7 +41,7 @@ python -m uvicorn main:app --port 8000
 En Mac, usa `python3` y `pip3`.
 
 - La primera vez, la hoja se llena con 30 reportes sintéticos. Con `SEMBRAR=0` arranca vacía.
-- Pruebas: `pip install -r requirements-dev.txt` y luego `python -m pytest -q` (213 pruebas).
+- Pruebas: `pip install -r requirements-dev.txt` y luego `python -m pytest -q` (215 pruebas).
 
 ## Cuentas y permisos
 
@@ -101,8 +101,13 @@ Cada reporte se asigna solo a una cuenta al llegar. El sistema elige a quien ati
 
 En el detalle, *Compartir* lo envía a otras cuentas, con una nota y con permiso de verlo o de cambiarlo. También prepara el texto para mandarlo por WhatsApp o correo.
 
+### La primera vez que alguien entra
+- Una guía oscurece la pantalla y señala los botones de verdad: registrar, atender lo que te toca y los mensajes (a un administrador también le enseña Equipo). Se puede saltar, sale una sola vez por cuenta y se repite en **Más → Cómo se usa**.
+- El equipo ve en Inicio solo el botón de registrar y lo que le toca. Los números y las gráficas son para administradores.
+- Los estados se llaman igual en las pantallas y en los archivos: **Por revisar**, **Pendiente**, **En proceso** y **Atendido**.
+
 ### Chat del equipo
-El botón **Mensajes** (en el menú, arriba en el celular y en la lista completa) abre un panel con la conversación de **Todo el equipo** y una con cada persona.
+El botón **Mensajes** (en el menú y en la lista completa) abre un panel con la conversación de **Todo el equipo** y una con cada persona.
 
 - **Solo sirve para hablar.** No asigna, no comparte, no cambia reportes y no da permisos. Si alguien pide algo por ahí, se hace en su pantalla de siempre y con los permisos que ya tiene cada quien.
 - Escribir `#31` pone un enlace a ese reporte. Las direcciones de internet se quedan como texto, para que nadie mande un enlace engañoso.
@@ -247,7 +252,7 @@ Muestra todos los reportes en una sola pantalla. No hace falta saber Excel: lo q
 | **Arriba, segunda línea** | *Nuevo reporte*, el buscador (acepta varias palabras, con o sin acentos) y tres formas de ver lo mismo: *Lista*, *Bandejas* y *Resumen*. |
 | **Botones de colores** | Muestran un estado a la vez y cuántos hay: por revisar, pendientes, en proceso, atendidos. Al lado se filtra por tipo, área o bandeja. |
 | **Lista** | Solo los datos esenciales. Un clic en un título ordena o filtra. *Más → Elegir columnas* agrega o quita datos. |
-| **Detalle (derecha)** | Al hacer clic en un reporte se ven sus datos, se corrigen y se elige qué sigue: *Empezar a atender*, *Marcar como atendido*… En el celular sube desde abajo. |
+| **Detalle (derecha)** | Al hacer clic en un reporte se ven sus datos, se corrigen y se elige qué sigue: *Empezar*, *Ya quedó*… En el celular sube desde abajo. |
 | **Abajo** | En qué hoja se está: *Todos*, *Hoy*, *Mis hojas*, *Otros días*, *Del equipo*, *Proyectos* y *Crear*. Son siempre los mismos botones, aunque haya cientos de hojas; los que agrupan varias abren una lista con buscador. A la derecha, **A−** y **A+** cambian el tamaño del texto. |
 
 ### Llenar rápido con Tab

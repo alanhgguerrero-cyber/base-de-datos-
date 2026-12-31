@@ -735,7 +735,7 @@ let tb;
 $("buscar").addEventListener("input", e => { clearTimeout(tb); tb = setTimeout(() => { busqueda = e.target.value.trim(); if (VISTA_ACT !== "reportes") irHoja("reportes", false); nuevoFiltro(); }, 150); });
 
 // ================== menú contextual ==================
-const PASO = {iniciar: "Empezar a atender", terminar: "Marcar como atendido", pausar: "Regresar a pendiente", cancelar: "Cancelar el reporte", reabrir: "Volver a abrir"};
+const PASO = {iniciar: "Empezar", terminar: "Ya quedó", pausar: "Regresar a pendiente", cancelar: "Cancelar el reporte", reabrir: "Volver a abrir"};
 const pasosDe = f => Object.entries(CFG.transiciones[f.estado] || {}).filter(([, ev]) => PASO[ev]);   // confirmar y corregir tienen su propio botón
 const op = (a, txt, extra = "", atajo = "") => `<button class="op ${extra}" data-a="${a}">${txt}${atajo ? `<kbd>${atajo}</kbd>` : ""}</button>`;
 function menuContextual(x, y) {
@@ -1094,7 +1094,7 @@ const TAREAS = [   // qué quiere hacer la persona → botón que se lo muestra 
   ["Cambiar o corregir un dato", "Haz clic en el reporte y cámbialo en el detalle. Se guarda solo.", "#ficha"],
   ["Llenar rápido", "Elige una casilla, escribe las primeras letras y pulsa Tab: se completa y pasa a la siguiente.", "#tabla td.lista"],
   ["Agregar un lugar, un tipo o una persona", "Escríbelo donde va y elige «Agregar». También en Más → Tipos, áreas y personas.", "#bMas"],
-  ["Avisar que ya se atendió", "En el detalle: «Empezar a atender» y después «Marcar como atendido».", "#ficha"],
+  ["Avisar que ya se atendió", "En el detalle: «Empezar» y después «Ya quedó».", "#ficha"],
   ["Pasarle un reporte a alguien", "Escribe su nombre en la columna «Responsable». También en Inicio → Asignación.", "#tabs"],
   ["Ver solo lo pendiente", "Los botones de colores muestran un estado a la vez.", "#chips"],
   ["Cambiar varios a la vez", "Marca las casillas de la izquierda y elige el cambio en el detalle.", "#marcaTodos"],

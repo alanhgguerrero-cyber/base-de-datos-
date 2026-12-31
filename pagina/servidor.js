@@ -400,8 +400,9 @@
       body:has(>#app){display:flex;flex-direction:column}body:has(>#app)>#app{flex:1;height:auto;min-height:0}@media(min-width:901px){.demo{position:sticky;top:0;z-index:40;height:42px;box-sizing:border-box;flex-wrap:nowrap}.app>.menu{top:42px;height:calc(100vh - 42px)}}@media print{.demo{display:none}}`;
     document.head.append(st);
     const b = document.createElement("div"); b.className = "demo";
-    b.innerHTML = `<span><b>Demostración</b> con datos inventados<i>: ${S.prueba ? `dos semanas de trabajo simuladas, ${S.filas.length} reportes` : "puedes tocar todo; se guarda solo en tu navegador"}.</i></span>${S.prueba ? "" : '<button type="button" data-prueba>Ver con dos semanas<i> de trabajo</i></button>'}<button type="button" data-nuevo>Empezar de nuevo</button>`;
+    b.innerHTML = `<span><b>Demostración</b> con datos inventados<i>: ${S.prueba ? `dos semanas de trabajo simuladas, ${S.filas.length} reportes` : "puedes tocar todo; se guarda solo en tu navegador"}.</i></span>${S.prueba ? "" : '<button type="button" data-prueba>Ver con dos semanas<i> de trabajo</i></button>'}<button type="button" data-rol>Ver como ${S.yo.rol === "admin" ? "equipo" : "administrador"}</button><button type="button" data-nuevo>Empezar de nuevo</button>`;
     b.querySelector("[data-prueba]")?.addEventListener("click", ev => { ev.target.disabled = true; ev.target.textContent = "Cargando…"; cargarPrueba().catch(() => { ev.target.disabled = false; ev.target.textContent = "No se pudo cargar. Reintentar"; }); });
+    b.querySelector("[data-rol]").onclick = () => { S.yo.rol = S.usuarios[0].rol = S.yo.rol === "admin" ? "equipo" : "admin"; guardar(true); location.href = "index.html"; location.reload(); };
     b.querySelector("[data-nuevo]").onclick = () => { localStorage.removeItem(CLAVE); location.reload(); };
     document.body.prepend(b);
   });

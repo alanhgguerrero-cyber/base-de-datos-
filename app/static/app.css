@@ -421,4 +421,4 @@ dialog .izq{margin-right:auto}
   .parati>header{flex-wrap:wrap;gap:6px 14px}.parati h2{white-space:nowrap}
 }
 @media (max-width:380px){.barra-guardar{flex-wrap:nowrap;padding:10px;gap:6px}.barra-guardar .btn{padding:0 12px;font-size:15.5px;white-space:nowrap}.barra-guardar .btn.pri{flex:1}}
-@media (max-height:600px) and (max-width:700px){.guia-ej{display:none}.guia-carta{padding:14px 18px}}
+@media (max-height:640px){.guia-ej{display:none}.guia-carta{padding:14px 18px}}
